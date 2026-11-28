@@ -1,62 +1,62 @@
-# EM2026 Coop — Фанатский патч (Early Alpha)
+# EM2026 Co-op — Fan Patch (Early Alpha)
 
 > [!WARNING]
-> **Ранний фанатский патч (Early Alpha / v0.4.9.1-alpha).**
-> Неофициальная сборка на базе **EM2026 Multiplayer 0.4.9 (iamgri edition)**. Возможны шероховатости — перед установкой делайте бэкап сохранений. Все права на оригинальную игру и моды принадлежат их авторам (**NeuronaGames**, **iamgri**, авторам **EM2026 Multiplayer**, **IamgriBetter** и **EM2026PerfBoost**).
+> **Early Alpha / Unofficial Fan Patch (\0.4.9.1-alpha\).**
+> Community-made patch built on top of **EM2026 Multiplayer 0.4.9 (iamgri edition)**. Expect rough edges — always back up your saves before installing. All credit for the base game and original mods goes to their respective authors (**NeuronaGames**, **iamgri**, and the authors of **EM2026 Multiplayer**, **IamgriBetter**, and **EM2026PerfBoost**).
 
 ---
 
-## Что внутри сборки
+## What's Included
 
-В [Releases](https://github.com/ciell11/EM2026-Coop-FanPatch/releases) лежит готовый архив **\EM2026_Coop_FanPatch_RU_0.4.9.1_Better_Perf.zip\** (всё в одном, отдельно ставить \PerfBoost\ или \IamgriBetter\ не нужно):
+Download **\EM2026_Coop_FanPatch_RU_0.4.9.1_Better_Perf.zip\** from **[Releases](https://github.com/ciell11/EM2026-Coop-FanPatch/releases)** — everything is bundled into one clean archive (you do **not** need to install \EM2026PerfBoost\ or \IamgriBetter\ separately):
 
-1. **Исправлен баг бюджета трансферов у друга (слот 1+)**
-   - Раньше при завершении отложенного трансфера в \ContractEngine.TickDueTransfers\ игра списывала сумму только с хоста, а у друга бюджет не уменьшался.
-   - Теперь \HumanTransferBudget\ корректно и синхронно списывает сумму трансфера у всех игроков-менеджеров (без двойного списания и без рассинхрона).
-2. **Исправлены фризы, зависания и краши**
-   - **Debounce ползунков бюджета (0.22с):** убран спам 45+ сетевых команд в секунду при перетаскивании ползунков в Финансах.
-   - **Ускорен Steam P2P:** блочное копирование пакетов вместо побайтового IL2CPP-цикла (передача сейвов быстрее до 100x) + увеличен таймаут тишины с \45с\ до \120с\.
-   - **Защита от краша \Collection was modified\** в \MatchesEngine.ProcessAIMatches\ (особенно важно при игре с матчами за 3-е место).
-   - **Memory Guard:** мягкая очистка кучи в меню при росте > 512 МБ.
-3. **Встроенные безопасные для коопа оптимизации** (из \EM2026PerfBoost\, без модулей, ломающих lockstep):
-   - Разблокировка FPS в меню (\165 FPS\, 3D-матч не трогает).
-   - Плавный инкрементальный GC (\4 мс\ в UI).
-   - Отключение стектрейсов для обычных \Debug.Log\/\Warning\ и фильтрация лишнего \Info\-спама в консоли.
-   - Отключение \GraphicRaycaster\ у скрытых ванильных окон под скином \iamgri\.
-   - \SaveEveryDays = 3\ в конфиге (автосейв раз в 3 дня — дни идут быстрее; \F6\ сохраняет в конце текущего дня).
-4. **Совместимость с \IamgriBetter 1.3.0-hotfix\**
-   - Мод включён прямо в архив, разрешён в коопе и проверяется по SHA256-хешу у хоста и друга.
-5. **Дизайн под стиль \iamgri mod\**
-   - Ванильные синие окна и глянцевые кнопки заменены на плоские карточки, рамки, шрифт \Inter\/\Montserrat\ и живой акцентный цвет из темы \iamgri\ (\F1\).
-6. **Перевод интерфейса коопа на русский язык**
-   - Главное меню, комната ожидания, выбор/создание команды, кнопка «Продолжить / Ожидание», «Сохранить и выйти», «Игроки», «Ядро VRS», «Панель хоста» (\F10\), уведомления и ошибки.
+1. **Fixed Non-Host Transfer Budget Bug (\HumanTransferBudget.cs\)**
+   - Previously, when a scheduled transfer completed in \ContractEngine.TickDueTransfers\, only the host's (slot 0) transfer budget was deducted while joined friends (slot 1+) kept their transfer budget untouched.
+   - Now all human managers are charged accurately and deterministically in lockstep (with double-charge protection).
+2. **Freeze, Stutter & Crash Fixes**
+   - **Budget Slider Debounce (0.22s):** Eliminates the flood of 45+ consecutive \ledger\ network commands and disk writes per second while dragging budget sliders in Finances.
+   - **Faster Steam P2P Transfers:** Replaced byte-by-byte IL2CPP interop loops with bulk \Buffer.BlockCopy\ / \MemoryStream.Write\ (up to 100x faster save sync) and raised the silence timeout from \45s\ to \120s\ to prevent false disconnects during heavy loads/saves.
+   - **Thread-Safe AI Matches:** Snapshots the match list in \MatchesEngine.ProcessAIMatches\ to prevent \Collection was modified\ crashes (especially with third-place decider matches).
+   - **Idle Memory Guard:** Runs gentle IL2CPP + .NET GC cleanup in menus when heap growth exceeds \512 MB\.
+3. **Lockstep-Safe Performance Optimizations** (ported from \EM2026PerfBoost\, excluding simulation-altering modules):
+   - UI FPS unlocker (\165 FPS\ cap in menus, 3D match scenes untouched).
+   - Smooth incremental GC (\4 ms\ slice in UI scenes).
+   - Strips native stack traces from regular Unity \Debug.Log\/\Warning\ calls and filters verbose console Info spam.
+   - Disables \GraphicRaycaster\ on hidden vanilla canvases under \iamgri mod\.
+   - \SaveEveryDays = 3\ default in the bundled config for faster day transitions (\F6\ saves at the end of the current day).
+4. **\IamgriBetter 1.3.0-hotfix\ Compatibility**
+   - Bundled in the release archive, whitelisted in \ModCheck\, and verified by SHA256 hash across host and clients to prevent desyncs.
+5. **\iamgri mod\ UI Styling**
+   - Replaced vanilla blue popups and glossy buttons with flat rounded cards, crisp 1px borders, \Inter\/\Montserrat\ fonts, and live \iamgri\ theme/accent colors (\F1\).
+6. **Russian Co-op UI Localization**
+   - Translated the Multiplayer menu, Waiting Room, team picker/creator, Continue/Waiting button, Save & Close dialog, Player Area, VRS Core, Host Panel (\F10\), and status notices.
 
 ---
 
-## Требования (у хоста и друга одинаковые)
+## Requirements (Must Match for Host & All Friends)
 
-- **Esports Manager 2026** (Steam, актуальная версия)
+- **Esports Manager 2026** (Steam, up to date)
 - **EM26 ModKit 2.3.0**
-- **iamgri mod 4.1.1** (одинаковые геймплейные настройки)
-- Этот фанатский патч (**у обоих игроков**)
+- **iamgri mod 4.1.1** (same gameplay settings)
+- This fan patch archive (**installed on all PCs**)
 
 ---
 
-## Установка (игру переустанавливать НЕ нужно)
+## Installation (No Game Reinstall Needed)
 
-1. Закройте игру.
-2. Откройте папку игры: Steam → ПКМ по *Esports Manager 2026* → **Управление → Показать локальные файлы**.
-3. Скачайте \EM2026_Coop_FanPatch_RU_0.4.9.1_Better_Perf.zip\ из раздела **[Releases](https://github.com/ciell11/EM2026-Coop-FanPatch/releases)** и распакуйте в папку игры с **заменой файлов**.
-4. Убедитесь, что в \BepInEx\plugins\ нет отдельного \EM2026PerfBoost\ и нет дубликатов вроде \EM2026.Multiplayer-2.dll\.
-5. Запускайте игру из Steam и открывайте **«Мультиплеер»** в главном меню.
+1. Close the game.
+2. Open the game folder: Steam → Right-click *Esports Manager 2026* → **Manage → Browse local files**.
+3. Download \EM2026_Coop_FanPatch_RU_0.4.9.1_Better_Perf.zip\ from **[Releases](https://github.com/ciell11/EM2026-Coop-FanPatch/releases)** and extract it into the game folder, choosing **Replace** when prompted.
+4. Make sure there is no standalone \EM2026PerfBoost\ plugin and only **one** \EM2026.Multiplayer.dll\ inside \BepInEx\plugins\.
+5. Launch the game from Steam and open **Multiplayer** from the main menu.
 
 ---
 
-## Горячие клавиши
+## Hotkeys
 
-| Клавиша | Действие |
+| Key | Action |
 |---|---|
-| \F6\ | (Хост) сохранить совместную карьеру в конце текущего дня |
-| \F7\ | Отменить готовность («Продолжить») |
-| \F9\ | Скрыть / показать окно статуса внизу справа |
-| \F10\ | (Хост) открыть панель хоста |
+| \F6\ | (Host) Save the shared career at the end of the current day |
+| \F7\ | Take back your Ready / Continue vote |
+| \F9\ | Toggle the multiplayer status overlay |
+| \F10\ | (Host) Open the Host Panel |
