@@ -58,8 +58,22 @@ public static class MpConfig
 
 	public static string ArgMode;
 
+	private static ConfigFile _cfg;
+
+	public static void Save()
+	{
+		try
+		{
+			_cfg?.Save();
+		}
+		catch
+		{
+		}
+	}
+
 	public static void Bind(ConfigFile cfg)
 	{
+		_cfg = cfg;
 		Mode = cfg.Bind("Session", "Mode", "off", "Only for tests, given on the command line (-mp-mode). Players use the Multiplayer button on the main menu; this file's value is ignored.");
 		Humans = cfg.Bind("Session", "Humans", "", "Host and hotseat: the human teams, comma-separated, by name as the game shows them (or by id). The first must be the save's own team.");
 		Team = cfg.Bind("Session", "Team", "", "Join: the team you play, by name as the game shows it (or by id); one of the host's Humans.");
