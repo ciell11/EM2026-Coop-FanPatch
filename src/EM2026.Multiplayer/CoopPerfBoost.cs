@@ -377,10 +377,6 @@ internal static class CoopPerfBoost
 		try
 		{
 			float now = Time.unscaledTime;
-			if (!_lastMenuUiActive && _lastMenuUiPtr == System.IntPtr.Zero && now < _nextMenuRefreshTime)
-			{
-				return false;
-			}
 			System.IntPtr ptr = System.IntPtr.Zero;
 			bool active = false;
 			if (_menuUiField != null && _menuUiField.GetValue(null) is GameObject go && go != null)
@@ -388,18 +384,24 @@ internal static class CoopPerfBoost
 				ptr = go.Pointer;
 				active = go.activeInHierarchy;
 			}
-			if (ptr != _lastMenuUiPtr || active != _lastMenuUiActive || now >= _nextMenuRefreshTime)
+			// Run MenuPresentation.Refresh only once when the menu GameObject is freshly built or re-activated,
+			// so it never fights MainMenuPage.Column() every second and never makes menu tabs flicker.
+			if (ptr != _lastMenuUiPtr || (active && !_lastMenuUiActive))
 			{
 				_lastMenuUiPtr = ptr;
 				_lastMenuUiActive = active;
-				_nextMenuRefreshTime = now + (active ? 1f : 2f);
-				return true;
+				_nextMenuRefreshTime = now + 10f;
+				return active;
+			}
+			if (!active)
+			{
+				_lastMenuUiActive = false;
 			}
 			return false;
 		}
 		catch
 		{
-			return true;
+			return false;
 		}
 	}
 
@@ -651,18 +653,14 @@ internal static class CoopPerfBoost
 			return;
 		}
 		long growthMb = (heap - _baselineHeapBytes) / 1048576L;
-		if (growthMb < 512L)
+		if (growthMb < 768L)
 		{
 			return;
 		}
 		long totalMb = heap / 1048576L;
-		bool heavy = totalMb >= 2200L;
-		IL2CPP.il2cpp_gc_collect(heavy ? 1 : 0);
-		System.GC.Collect(heavy ? System.GC.MaxGeneration : 1, System.GCCollectionMode.Optimized, blocking: false);
-		if (heavy)
-		{
-			Resources.UnloadUnusedAssets();
-		}
+		// Keep GC light and non-blocking on the main thread (avoid Resources.UnloadUnusedAssets which causes 2-5s "Not Responding" freezes).
+		IL2CPP.il2cpp_gc_collect(0);
+		System.GC.Collect(1, System.GCCollectionMode.Optimized, blocking: false);
 		long after = ReadHeapBytes();
 		_baselineHeapBytes = after > 0 ? after : heap;
 		_lastCleanupTime = now;
