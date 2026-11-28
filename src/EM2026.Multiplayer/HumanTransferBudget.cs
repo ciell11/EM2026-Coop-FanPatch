@@ -206,6 +206,12 @@ internal static class HumanTransferBudget
 						FinancesEventEngine.Instance?.FinanceOperation(-missing, FinanceType.TRANSFER, "Трансфер: " + deal.Nick + " (" + sellerName + ")", deal.Ledger);
 					}
 					MpLog.Event("human-transfer-charge", $"{deal.Buyer.TeamId} paid {missing} for {deal.Nick} (fee {deal.Fee}, before {deal.TransferBudgetBefore}, after {deal.Ledger.TransferBudget})");
+					// Feature #3: Live friend transfer feed notice
+					if (Session.Local != null && deal.Buyer != Session.Local)
+					{
+						string sellerLabel = string.IsNullOrEmpty(deal.SellerId) ? "св. агентов" : VrsCore.TeamName(deal.SellerId);
+						MpGame.Notice($"Трансфер: {VrsCore.TeamName(deal.Buyer.TeamId)} подписал {deal.Nick} из {sellerLabel} за ${deal.Fee:N0}!");
+					}
 				}
 				catch (Exception ex)
 				{
