@@ -634,6 +634,7 @@ public class MpGame : MonoBehaviour
 			}
 			CommandBus.ResetSession();
 			MatchCommands.ResetSession();
+			ManagerTrades.Reset();
 			MpSave.ForgetHost();
 			LedgerWatch.Forget();
 			DayChecksum.Forget();
@@ -1103,6 +1104,10 @@ public class MpGame : MonoBehaviour
 		ReadWatch.Start();
 		_started = true;
 		Say($"Совместная карьера: {string.Join(", ", humans)}. Вы играете за {Session.Local.TeamId}.");
+		if (HostsHere)
+		{
+			CareerBackup.TryBackupAsync(SlotController.CurrentSlot);
+		}
 		RefreshScreens();
 		HumanManager.RefreshVisibleCrest();
 		RefreshDayTasks();
