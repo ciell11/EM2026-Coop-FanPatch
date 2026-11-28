@@ -2816,12 +2816,18 @@ internal static class Iamgri
 			}
 			nestedType.GetField("Icon").SetValue(obj2, rawImage);
 			RawImage rawImage2 = gameObject2.transform.Find("Glow")?.GetComponent<RawImage>();
-			if (rawImage2 != null)
-			{
-				rawImage2.texture = null;
-			}
 			nestedType.GetField("Glow").SetValue(obj2, rawImage2);
 			nestedType.GetField("Active").SetValue(obj2, gameObject2.transform.Find("Active")?.GetComponent<RawImage>());
+			try
+			{
+				if (type.GetField("_exact", BindingFlags.DeclaredOnly | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null) is System.Collections.Generic.HashSet<int> exactSet)
+				{
+					T("Look")?.GetMethod("ExactSizes", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.Invoke(null, new object[2] { gameObject2, exactSet });
+				}
+			}
+			catch
+			{
+			}
 			Button component = gameObject2.GetComponent<Button>();
 			System.Type type2 = T("UiClicks");
 			if (component == null || type2 == null)
