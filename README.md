@@ -1,62 +1,36 @@
-# EM2026 Co-op — Fan Patch (Early Alpha)
+# EM2026 Co-op Fan Patch (Early Alpha)
 
-> [!WARNING]
-> **Early Alpha / Unofficial Fan Patch (\0.4.9.1-alpha\).**
-> Community-made patch built on top of **EM2026 Multiplayer 0.4.9 (iamgri edition)**. Expect rough edges — always back up your saves before installing. All credit for the base game and original mods goes to their respective authors (**NeuronaGames**, **iamgri**, and the authors of **EM2026 Multiplayer**, **IamgriBetter**, and **EM2026PerfBoost**).
+> **Disclaimer:** This is an **unofficial, early-alpha fan patch** built on top of **Esports Manager 2026 Co-op (`EM2026.Multiplayer` v0.4.9)** for compatibility with **iamgri mod 4.1.1** and **IamgriBetter 1.3.0-hotfix**. All credit for the original game, co-op layer, `iamgri mod`, `IamgriBetter`, and `EM2026PerfBoost` belongs to their respective authors.
 
----
+## Latest Pre-Release: `v0.4.9.3-alpha`
 
-## What's Included
+### What's New in `v0.4.9.3-alpha`
+- **Eliminated `IamgriBetter` Day-Skip Desyncs (`BetterCoopGuard`):**
+  - Automatically suppresses non-deterministic / per-PC local hooks inside `IamgriBetter 1.3.0-hotfix` while a co-op session is active (`IamgriThirdPlace` prize-pool split & local `thirdplace-<hash>.txt` deciders, out-of-band `IamgriGrandSlam.AwardPipeline` autosaves/RNG, `ProfileEnhancements.TransferPolicy`, `SingaporeInvites`, `TalentReports`, `StartupRatings`, `AcademyStaff.TrainingDay`, `CareerOptions.Tick`).
+  - Single-player careers remain 100% untouched.
+- **Fixed UI & Day-Transition Lag (`Better130Optimizer`):**
+  - Integrated `EM2026PerfBoost`'s `Better130Optimizer` directly into `CoopPerfBoost` (throttles `MenuPresentation.Refresh`, caches `TeamColor`/`TableColor`/`BadgeColours`, caches `CareerOptions.IsFrozen`, throttles background `IamgriBetter` ticks).
+  - Fixed `CoopPerfBoost.Tick()` execution order so optimizations and guards attach right from the main menu.
+- **Fixed Non-Host Transfer Budget Deduction (`HumanTransferBudget`):**
+  - Fixed the `StillPending` bug where completed offers remained in `DataOffers.ContractTransfers` (`IsActiveNegolations = false`) and skipped budget charging.
+  - Now tracks actual squad/academy arrival transitions across both `ContractEngine.TickDueTransfers` and `ContractEngine.AddToTransfer` and reliably deducts any unpaid transfer fee from the friend's ledger without ever double-charging.
+- **Fixed Manager-to-Manager Transfers (Friend Bids -> Host Accepts):**
+  - Allows `FirewallPatches.BeforeSilentNegotiation` and `CareerOptions.Candidate` during accepted human-to-human deal settlement (`CompletingManagerDeal`).
+  - Prevents spurious `RaisePlayerTransferDemand` stalls, syncs the buyer's real club `TransferBudget` before `ProcessDueSellerSideTransfer`, blocks erroneous AI collapse, and falls back to `OfferLifecycle.CompleteAiBuyerSellerSideTransfer` if needed.
+- **Friend Manager Profile / Name Selector (`HumanManager`):**
+  - Added a **Manager** button in the Multiplayer menu and Waiting Room / Team Picker.
+  - Friends can pick one of their existing saved managers (`ManagerCollection`) or type a custom manager nickname — displayed in the top-left club crest (`TopMenuLogoAndName` & `EMSkinCore.Sidebar`), Waiting Room, Status Box, and Player Area instead of the host's/default manager.
 
-Download **\EM2026_Coop_FanPatch_RU_0.4.9.1_Better_Perf.zip\** from **[Releases](https://github.com/ciell11/EM2026-Coop-FanPatch/releases)** — everything is bundled into one clean archive (you do **not** need to install \EM2026PerfBoost\ or \IamgriBetter\ separately):
+### Features from `v0.4.9.1-alpha` – `v0.4.9.2-alpha`
+- **Direct Connect by 17-digit SteamID** (works even when the host is **Invisible** in Steam or not on friends list) and **TCP `IP:port`** (Radmin VPN / LAN), plus a **Copy Code** button for the host.
+- **iamgri-styled Russian Co-op UI** (`PageKit.Dress`, live theme & accent).
+- **Performance & Stability**: 0.22s budget slider debounce (flushed before day advance), bulk Steam P2P packet copy, 120s silence timeout, 165 FPS menu unlock, 4 ms incremental GC, idle memory guard, and thread-safe `MatchesEngine.ProcessAIMatches`.
 
-1. **Fixed Non-Host Transfer Budget Bug (\HumanTransferBudget.cs\)**
-   - Previously, when a scheduled transfer completed in \ContractEngine.TickDueTransfers\, only the host's (slot 0) transfer budget was deducted while joined friends (slot 1+) kept their transfer budget untouched.
-   - Now all human managers are charged accurately and deterministically in lockstep (with double-charge protection).
-2. **Freeze, Stutter & Crash Fixes**
-   - **Budget Slider Debounce (0.22s):** Eliminates the flood of 45+ consecutive \ledger\ network commands and disk writes per second while dragging budget sliders in Finances.
-   - **Faster Steam P2P Transfers:** Replaced byte-by-byte IL2CPP interop loops with bulk \Buffer.BlockCopy\ / \MemoryStream.Write\ (up to 100x faster save sync) and raised the silence timeout from \45s\ to \120s\ to prevent false disconnects during heavy loads/saves.
-   - **Thread-Safe AI Matches:** Snapshots the match list in \MatchesEngine.ProcessAIMatches\ to prevent \Collection was modified\ crashes (especially with third-place decider matches).
-   - **Idle Memory Guard:** Runs gentle IL2CPP + .NET GC cleanup in menus when heap growth exceeds \512 MB\.
-3. **Lockstep-Safe Performance Optimizations** (ported from \EM2026PerfBoost\, excluding simulation-altering modules):
-   - UI FPS unlocker (\165 FPS\ cap in menus, 3D match scenes untouched).
-   - Smooth incremental GC (\4 ms\ slice in UI scenes).
-   - Strips native stack traces from regular Unity \Debug.Log\/\Warning\ calls and filters verbose console Info spam.
-   - Disables \GraphicRaycaster\ on hidden vanilla canvases under \iamgri mod\.
-   - \SaveEveryDays = 3\ default in the bundled config for faster day transitions (\F6\ saves at the end of the current day).
-4. **\IamgriBetter 1.3.0-hotfix\ Compatibility**
-   - Bundled in the release archive, whitelisted in \ModCheck\, and verified by SHA256 hash across host and clients to prevent desyncs.
-5. **\iamgri mod\ UI Styling**
-   - Replaced vanilla blue popups and glossy buttons with flat rounded cards, crisp 1px borders, \Inter\/\Montserrat\ fonts, and live \iamgri\ theme/accent colors (\F1\).
-6. **Russian Co-op UI Localization**
-   - Translated the Multiplayer menu, Waiting Room, team picker/creator, Continue/Waiting button, Save & Close dialog, Player Area, VRS Core, Host Panel (\F10\), and status notices.
+## Installation (Both Host & Friend)
+1. Install **Esports Manager 2026**, **EM26 ModKit 2.3.0**, and **iamgri mod 4.1.1**.
+2. Download the latest release ZIP from the [Releases](https://github.com/ciell11/EM2026-Coop-FanPatch/releases) page.
+3. Extract the archive into your `Esports Manager 2026` game folder with **Replace Files**.
+4. Ensure only **one** `EM2026.Multiplayer.dll` exists in `BepInEx\plugins\`.
+5. Launch the game via Steam and open **Multiplayer** from the main menu.
 
----
-
-## Requirements (Must Match for Host & All Friends)
-
-- **Esports Manager 2026** (Steam, up to date)
-- **EM26 ModKit 2.3.0**
-- **iamgri mod 4.1.1** (same gameplay settings)
-- This fan patch archive (**installed on all PCs**)
-
----
-
-## Installation (No Game Reinstall Needed)
-
-1. Close the game.
-2. Open the game folder: Steam → Right-click *Esports Manager 2026* → **Manage → Browse local files**.
-3. Download \EM2026_Coop_FanPatch_RU_0.4.9.1_Better_Perf.zip\ from **[Releases](https://github.com/ciell11/EM2026-Coop-FanPatch/releases)** and extract it into the game folder, choosing **Replace** when prompted.
-4. Make sure there is no standalone \EM2026PerfBoost\ plugin and only **one** \EM2026.Multiplayer.dll\ inside \BepInEx\plugins\.
-5. Launch the game from Steam and open **Multiplayer** from the main menu.
-
----
-
-## Hotkeys
-
-| Key | Action |
-|---|---|
-| \F6\ | (Host) Save the shared career at the end of the current day |
-| \F7\ | Take back your Ready / Continue vote |
-| \F9\ | Toggle the multiplayer status overlay |
-| \F10\ | (Host) Open the Host Panel |
+> **Warning:** Both host and friend must use the exact same release ZIP so DLL hashes match.
