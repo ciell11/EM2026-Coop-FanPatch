@@ -801,6 +801,7 @@ public class MpGame : MonoBehaviour
 			PlayerAreaPage.Step();
 			HostPanel.Step();
 			SidebarSkin.Step();
+			HumanManager.Step();
 			SaveAndClose.Step();
 			if (Input.GetKeyDown(MpConfig.OverlayKey.Value))
 			{
