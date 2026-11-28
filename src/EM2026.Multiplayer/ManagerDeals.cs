@@ -34,11 +34,13 @@ internal static class ManagerDeals
 		Patch(methodBase, "AfterComplete", prefix: false);
 		Patch(AccessTools.Method(typeof(AiAcquisitionPasses), "BenchWeakestSameRoleAndList"), "NotInHumanSquads", prefix: true);
 		Patch(AccessTools.Method(typeof(AiAcquisitionPasses), "KeepOneAwperInTheFive"), "NotInHumanSquads", prefix: true);
-		Patch(AccessTools.Method(typeof(ContractEngine), "SendUserCounterTransferOfferAsSeller"), "BeforeCounter", prefix: true, 800);
+		Patch(AccessTools.Method(typeof(ContractEngine), "SendUserCounterTransferOfferAsSeller"), "BeforeCounter", prefix: true, 200);
 		Patch(AccessTools.Method(typeof(ContractEngine), "AddToTransfer"), "AfterAccepted", prefix: false);
 		Patch(AccessTools.Method(typeof(ContractEngine), "DeactivatedOffer"), "AfterTurnedDown", prefix: false);
 		Patch(AccessTools.Method(typeof(ContractEngine), "RaisePlayerTransferDemand"), "BeforeRaiseDemand", prefix: true, 700);
 		Patch(AccessTools.Method(typeof(ContractEngine), "CollapseSellerSideTransfer"), "BeforeCollapse", prefix: true, 700);
+		Patch(AccessTools.Method(typeof(ContractEngine), "TryCancelStaleSellerTransfer"), "BeforeCancelStale", prefix: true, 700);
+		Patch(AccessTools.Method(typeof(ContractEngine), "TickDueTransfers"), "AfterTickDueTransfers", prefix: false, 300);
 		try
 		{
 			MethodInfo processSeller = AccessTools.Method(typeof(ContractEngine), "ProcessDueSellerSideTransfer");
@@ -304,15 +306,174 @@ internal static class ManagerDeals
 		return false;
 	}
 
-	private static bool BeforeCounter(ContractOffer __0)
+	private static bool BeforeCounter(ContractEngine __instance, ContractOffer __0, int __1, Il2CppSystem.DateTime __2, TypeContract __3, int __4)
 	{
-		if (!LocalAction || !BetweenManagers(__0))
+		if (!Session.Active || !BetweenManagers(__0))
 		{
 			return true;
 		}
-		MpLog.Event("refused-rule", "counter-offer between managers");
-		MpGame.Notice("Контрпредложения между менеджерами пока недоступны: примите или отклоните предложение (он сможет отправить новое).");
+		// Let ActionCapture intercept LocalAction first so the counter-offer is broadcast to every PC.
+		if (!FirewallPatches.SharedLogicNow)
+		{
+			return true;
+		}
+		var (buyer, seller) = Sides(__0);
+		if (buyer == null || seller == null || __instance == null)
+		{
+			return false;
+		}
+		string nick = Nick(__0.User);
+		string dateText = "";
+		try
+		{
+			dateText = new System.DateTime(__2.Ticks).ToString("d MMM yyyy");
+		}
+		catch
+		{
+		}
+		string dealLabel = (__3 == TypeContract.LOAN) ? $"аренду ({__4} мес.)" : "выкуп";
+		try
+		{
+			__instance.DeactivatedOffer(__0);
+		}
+		catch
+		{
+		}
+		try
+		{
+			using (Context.Enter(buyer))
+			{
+				DataEmail email = new DataEmail(EmailAuthorFactory.Create(seller.Team), isIncoming: true)
+				{
+					Date = GlobalValues.CurrentDate,
+					IsRead = false
+				};
+				email.WithSubject($"Контрпредложение по {nick} от {VrsCore.TeamName(seller.TeamId)}")
+					.WithBodyBeforeContent(
+						$"Менеджер клуба {VrsCore.TeamName(seller.TeamId)} прислал контрпредложение по игроку {nick}:\n\n" +
+						$"• Условия: {dealLabel}\n" +
+						$"• Сумма: ${__1:N0}\n" +
+						(string.IsNullOrEmpty(dateText) ? "" : $"• Дата перехода: {dateText}\n") +
+						"\nЕсли условия устраивают — откройте профиль игрока и отправьте новое предложение с этой суммой.");
+				DataEmails.Add(email);
+			}
+		}
+		catch (System.Exception ex)
+		{
+			MpLog.Error("ManagerDeals.BeforeCounter email", ex);
+		}
+		MpLog.Event("manager-counter", $"{seller.TeamId} -> {buyer.TeamId} for {nick}: fee {__1} {__3} loan {__4} date {dateText}");
+		if (seller == Session.Local)
+		{
+			MpGame.Notice($"Контрпредложение по {nick} (${__1:N0}) отправлено в почту менеджеру {VrsCore.TeamName(buyer.TeamId)}.");
+		}
+		else if (buyer == Session.Local)
+		{
+			MpGame.Notice($"{VrsCore.TeamName(seller.TeamId)} прислал контрпредложение по {nick}: ${__1:N0}. Подробности в почте.");
+		}
 		return false;
+	}
+
+	private static bool BeforeCancelStale(ContractOffer __0, ref bool __result)
+	{
+		if (!Session.Active || !BetweenManagers(__0))
+		{
+			return true;
+		}
+		__result = false;
+		MpLog.Event("manager-deal-keep-stale", $"{__0?.Id} {Nick(__0?.User)}");
+		return false;
+	}
+
+	private static void AfterTickDueTransfers()
+	{
+		if (!Session.Active || !Context.OnMainThread)
+		{
+			return;
+		}
+		try
+		{
+			Il2CppSystem.Collections.Generic.List<ContractOffer> transfers = DataOffers.ContractTransfers;
+			if (transfers == null || transfers.Count == 0)
+			{
+				return;
+			}
+			long todayTicks = GlobalValues.CurrentDate.Ticks;
+			System.Collections.Generic.List<ContractOffer> due = null;
+			for (int i = 0; i < transfers.Count; i++)
+			{
+				ContractOffer offer = transfers[i];
+				if (offer == null || !BetweenManagers(offer))
+				{
+					continue;
+				}
+				if (offer.TransferDate.Ticks > todayTicks)
+				{
+					continue;
+				}
+				var (buyer, seller) = Sides(offer);
+				if (buyer == null || seller == null)
+				{
+					continue;
+				}
+				// Must still belong to seller (not yet moved to buyer and not sold elsewhere).
+				if (HumanTransferBudget.JoinedBuyer(offer.UserId, buyer))
+				{
+					continue;
+				}
+				if (!HumanTransferBudget.JoinedBuyer(offer.UserId, seller))
+				{
+					continue;
+				}
+				due ??= new System.Collections.Generic.List<ContractOffer>();
+				due.Add(offer);
+			}
+			if (due == null)
+			{
+				return;
+			}
+			foreach (ContractOffer offer in due)
+			{
+				var (buyer, seller) = Sides(offer);
+				BudgetLedger ledger = Context.Club(buyer);
+				if (ledger != null && ledger.TransferBudget < offer.TransferPrice)
+				{
+					MpLog.Event("manager-deal-due-unaffordable", $"{offer.Id} {Nick(offer.User)} {seller.TeamId}->{buyer.TeamId}: budget {ledger.TransferBudget} < {offer.TransferPrice}");
+					continue;
+				}
+				int savedAiBudget = int.MinValue;
+				CompletingManagerDeal = true;
+				try
+				{
+					if (buyer.Team != null && ledger != null)
+					{
+						savedAiBudget = buyer.Team.TransferBudget;
+						buyer.Team.TransferBudget = System.Math.Max(0, ledger.TransferBudget);
+					}
+					MpLog.Event("manager-deal-due-complete", $"{offer.Id} {Nick(offer.User)} {seller.TeamId}->{buyer.TeamId} fee {offer.TransferPrice}");
+					using (Context.Enter(seller))
+					{
+						OfferLifecycle.CompleteAiBuyerSellerSideTransfer(offer);
+					}
+				}
+				catch (System.Exception ex)
+				{
+					MpLog.Error("ManagerDeals.AfterTickDueTransfers complete", ex);
+				}
+				finally
+				{
+					if (savedAiBudget != int.MinValue && buyer.Team != null)
+					{
+						buyer.Team.TransferBudget = savedAiBudget;
+					}
+					CompletingManagerDeal = false;
+				}
+			}
+		}
+		catch (System.Exception ex)
+		{
+			MpLog.Error("ManagerDeals.AfterTickDueTransfers", ex);
+		}
 	}
 
 	private static void AfterAccepted(ContractOffer __0)
