@@ -18,10 +18,14 @@ internal static class BetterCoopGuard
 		}
 		_guardedAsm = betterAsm;
 		int count = 0;
+		HarmonyMethod skipAlways = new HarmonyMethod(typeof(BetterCoopGuard), "SkipAlways") { priority = 950 };
 		HarmonyMethod skip = new HarmonyMethod(typeof(BetterCoopGuard), "SkipInCoop") { priority = 900 };
 		HarmonyMethod skipNullMatch = new HarmonyMethod(typeof(BetterCoopGuard), "SkipInCoopNullMatch") { priority = 900 };
 		HarmonyMethod skipTrue = new HarmonyMethod(typeof(BetterCoopGuard), "SkipInCoopTrue") { priority = 900 };
 		HarmonyMethod allowManagerDeal = new HarmonyMethod(typeof(BetterCoopGuard), "AllowManagerDealCandidate") { priority = 900 };
+
+		// 0. IamgriBetter 2.0.0 bundled multiplayer engine: quietly disable so our standalone Fan Patch runs cleanly without red error spam.
+		PatchMethod(harmony, betterAsm, "IamgriBetter.History.MultiplayerIntegration", "StartEngine", skipAlways, ref count);
 
 		// 1. IamgriThirdPlace: hashes Slot|GlobalValues.TeamId, loads local thirdplace-<hash>.txt,
 		// mutates PrizeFundList (+$10k/-$10k) and simulates deciders outside lockstep -> causes Day 1 desync.
@@ -55,8 +59,9 @@ internal static class BetterCoopGuard
 			"Flush"
 		}, skip, ref count);
 
-		// 3. Asymmetric GlobalValues.TeamId gameplay hooks in IamgriBetter.History:
+		// 3. Asymmetric GlobalValues.TeamId gameplay hooks in IamgriBetter 1.3.0 & 2.0.0:
 		PatchMethod(harmony, betterAsm, "IamgriBetter.History.ProfileEnhancements", "TransferPolicy", skip, ref count);
+		PatchMethod(harmony, betterAsm, "IamgriBetter.History.ProfileEnhancements", "MatchCheckpoint", skip, ref count);
 		PatchMethods(harmony, betterAsm, "IamgriBetter.History.SingaporeInvites", new[] { "Processed", "Filled" }, skip, ref count);
 		PatchMethod(harmony, betterAsm, "IamgriBetter.History.TalentReports", "Tick", skip, ref count);
 		PatchMethod(harmony, betterAsm, "IamgriBetter.History.AcademyStaff", "TrainingDay", skip, ref count);
@@ -64,6 +69,14 @@ internal static class BetterCoopGuard
 		PatchMethod(harmony, betterAsm, "IamgriBetter.History.StartupRatings", "BeforeInvites", skipTrue, ref count);
 		PatchMethod(harmony, betterAsm, "IamgriBetter.History.CareerOptions", "Tick", skip, ref count);
 		PatchMethod(harmony, betterAsm, "IamgriBetter.History.CareerOptions", "Candidate", allowManagerDeal, ref count);
+
+		// 4. IamgriBetter 2.0.0-Beta new gameplay hooks that read GlobalValues.TeamId / mutate emails, talks, transfers or saves outside lockstep:
+		PatchMethods(harmony, betterAsm, "IamgriBetter.History.TournamentBulletins", new[] { "Invitations", "FinalEmail" }, skip, ref count);
+		PatchMethod(harmony, betterAsm, "IamgriBetter.History.SaveCheckpoint", "RunOnMainThread", skipTrue, ref count);
+		PatchMethods(harmony, betterAsm, "IamgriBetter.History.TournamentLocks", new[] { "Negotiate", "Settle", "DeferDueTransfer", "EditSquad", "EditCard" }, skipTrue, ref count);
+		PatchMethods(harmony, betterAsm, "IamgriBetter.History.SquadTalk", new[] { "Mail", "Dialog", "Subject", "Delta" }, skipTrue, ref count);
+		PatchMethods(harmony, betterAsm, "IamgriBetter.History.AcademyHiring", new[] { "AddToDestination", "CheckOffer", "CheckArrival" }, skipTrue, ref count);
+		PatchMethod(harmony, betterAsm, "IamgriBetter.History.AcademyHiring", "Begin", skip, ref count);
 
 		MpLog.Info($"[BetterCoopGuard] Attached {count} co-op desync guards to IamgriBetter {betterAsm.GetName().Version} (single-player unaffected).");
 	}
@@ -97,6 +110,11 @@ internal static class BetterCoopGuard
 		{
 			MpLog.Warn($"[BetterCoopGuard] Could not guard {typeName}.{methodName}: {ex.Message}");
 		}
+	}
+
+	private static bool SkipAlways()
+	{
+		return false;
 	}
 
 	private static bool SkipInCoop()
