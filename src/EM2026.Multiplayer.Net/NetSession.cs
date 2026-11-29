@@ -28,6 +28,8 @@ public sealed class NetSession
 
 	private bool[] _loop;
 
+	private string[] _activity;
+
 	private readonly List<(string Team, string Name, string Id, int Peer)> _lobby = new List<(string, string, string, int)>();
 
 	private readonly Dictionary<string, string> _known = new Dictionary<string, string>();
@@ -154,6 +156,42 @@ public sealed class NetSession
 		return _ids[slot];
 	}
 
+	public string ActivityOf(int slot)
+	{
+		if (_activity == null || slot < 0 || slot >= _activity.Length)
+		{
+			return null;
+		}
+		return _activity[slot];
+	}
+
+	public void SendActivity(string text)
+	{
+		if (!Started || LocalSlot < 0)
+		{
+			return;
+		}
+		string clean = (text ?? "").Trim();
+		if (_activity != null && LocalSlot < _activity.Length)
+		{
+			_activity[LocalSlot] = clean;
+		}
+		string msg = new Msg
+		{
+			T = "activity",
+			Slot = LocalSlot,
+			Text = clean
+		}.ToJson();
+		if (IsHost)
+		{
+			_net.Broadcast(msg);
+		}
+		else
+		{
+			_net.Send(0, msg);
+		}
+	}
+
 	public static NetSession Host(ITransport net, ILockstepGame game, IList<string> humans, string hostName, string saveId)
 	{
 		NetSession obj = new NetSession(net, game, humans, saveId)
@@ -275,6 +313,7 @@ public sealed class NetSession
 		_ids = new string[n];
 		_ready = new bool[n];
 		_loop = new bool[n];
+		_activity = new string[n];
 		_unreadyPending = false;
 	}
 
@@ -303,6 +342,7 @@ public sealed class NetSession
 		_ids = new string[_humans.Count];
 		_ready = new bool[_humans.Count];
 		_loop = new bool[_humans.Count];
+		_activity = new string[_humans.Count];
 	}
 
 	public void Pump()
@@ -639,6 +679,20 @@ public sealed class NetSession
 				_loop[LocalSlot] = false;
 				_unreadyPending = false;
 				_game.OnNewMatch();
+			}
+			else if (t == "activity")
+			{
+				int slotIdx = m.Slot ?? (-1);
+				if (IsHost && _slotOfPeer.TryGetValue(peer, out int mappedSlot))
+				{
+					slotIdx = mappedSlot;
+					m.Slot = mappedSlot;
+					_net.Broadcast(m.ToJson());
+				}
+				if (_activity != null && slotIdx >= 0 && slotIdx < _activity.Length)
+				{
+					_activity[slotIdx] = m.Text ?? "";
+				}
 			}
 			break;
 		case 10:
