@@ -314,6 +314,10 @@ public class MpGame : MonoBehaviour
 
 	private float _nextOwnMatchCheck;
 
+	private float _nextActivitySend;
+
+	private string _lastActivitySent;
+
 	private bool _fetchWaitNoted;
 
 	private int _readyWhenClear;
@@ -796,6 +800,7 @@ public class MpGame : MonoBehaviour
 				ReadWatch.Check();
 				TakeBackForOwnMatch();
 				Iamgri.CoreBuyWindowTick();
+				BroadcastLocalActivity();
 				if (Input.GetKeyDown(MpConfig.SwitchKey.Value) && _mode == "hotseat")
 				{
 					SwitchHotseat();
@@ -1121,6 +1126,61 @@ public class MpGame : MonoBehaviour
 		RefreshScreens();
 		HumanManager.RefreshVisibleCrest();
 		RefreshDayTasks();
+	}
+
+	private void BroadcastLocalActivity()
+	{
+		if (_net == null || !_started || Time.unscaledTime < _nextActivitySend)
+		{
+			return;
+		}
+		_nextActivitySend = Time.unscaledTime + 1.5f;
+		string act = DetectLocalActivity();
+		if (act != _lastActivitySent)
+		{
+			_lastActivitySent = act;
+			try
+			{
+				_net.SendActivity(act);
+			}
+			catch
+			{
+			}
+		}
+	}
+
+	private static string DetectLocalActivity()
+	{
+		try
+		{
+			if (PlayerAreaPage.IsOpen) return "в Зоне игроков";
+			if (VrsCorePage.IsOpen) return "в рейтинге VRS";
+			if (UnityEngine.Object.FindAnyObjectByType(Il2CppType.Of<TransferOfferPopup>(), FindObjectsInactive.Exclude) != null
+				|| UnityEngine.Object.FindAnyObjectByType(Il2CppType.Of<ContractOfferPopup>(), FindObjectsInactive.Exclude) != null)
+			{
+				return "на переговорах";
+			}
+			if (UnityEngine.Object.FindAnyObjectByType(Il2CppType.Of<PopupStartDebugMatch>(), FindObjectsInactive.Exclude) != null)
+			{
+				return "в матче";
+			}
+			MainWindows mw = MainWindows.Instance;
+			if (mw != null)
+			{
+				string w = mw._currentWindow?.name ?? "";
+				string wl = w.ToLowerInvariant();
+				if (wl.Contains("email") || wl.Contains("inbox") || wl.Contains("mail") || wl.Contains("talk") || wl.Contains("chat")) return "в почте";
+				if (wl.Contains("transfer") || wl.Contains("scout") || wl.Contains("market") || wl.Contains("search")) return "на рынке";
+				if (wl.Contains("squad") || wl.Contains("team") || wl.Contains("roster") || wl.Contains("train") || wl.Contains("tactic")) return "в составе";
+				if (wl.Contains("tour") || wl.Contains("calendar") || wl.Contains("event") || wl.Contains("match")) return "в турнирах";
+				if (wl.Contains("financ") || wl.Contains("sponsor") || wl.Contains("shop") || wl.Contains("budget")) return "в финансах";
+				if (wl.Contains("player")) return "в профиле игрока";
+			}
+		}
+		catch
+		{
+		}
+		return "думает";
 	}
 
 	private void TakeBackForOwnMatch()
@@ -1684,7 +1744,9 @@ public class MpGame : MonoBehaviour
 			foreach (Human h in Session.Humans)
 			{
 				string text = ((h == Session.Local) ? " (вы)" : "");
-				string text2 = ((_net != null) ? ((!_net.IsReady(h.Slot)) ? (_net.IsConnected(h.Slot) ? "  думает" : "  отключён") : "  готов") : "");
+				string busyAct = (_net != null) ? _net.ActivityOf(h.Slot) : null;
+				if (string.IsNullOrEmpty(busyAct)) busyAct = "думает";
+				string text2 = ((_net != null) ? ((!_net.IsReady(h.Slot)) ? (_net.IsConnected(h.Slot) ? ("  " + busyAct) : "  отключён") : "  готов") : "");
 				Stop stop = _lastStops.FirstOrDefault((Stop s) => s.Human == h);
 				list.Add(h.TeamId + text + text2 + ((h == Session.Local && stop != null && stop.Blocks) ? ("  [" + stop.Reason + "]") : ""));
 			}
