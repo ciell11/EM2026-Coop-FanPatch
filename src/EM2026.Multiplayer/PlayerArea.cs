@@ -127,6 +127,14 @@ internal static class PlayerArea
 
 		public float Stars;
 
+		public float PotentialStars;
+
+		public int Form;
+
+		public int Salary;
+
+		public bool IsMain;
+
 		public DateTime ContractEnd;
 
 		public int Maps;
@@ -803,7 +811,8 @@ internal static class PlayerArea
 			{
 				try
 				{
-					Il2CppSystem.Collections.Generic.List<DataPlayer> list3 = DataBase<DataTeams, DataTeam>.Get(teamId)?.GetAllPlayers();
+					DataTeam dt = DataBase<DataTeams, DataTeam>.Get(teamId);
+					Il2CppSystem.Collections.Generic.List<DataPlayer> list3 = dt?.GetAllPlayers();
 					int num2 = 0;
 					while (list3 != null && num2 < list3.Count)
 					{
@@ -823,9 +832,13 @@ internal static class PlayerArea
 								playerRow.Role = Role(dataPlayer);
 								playerRow.Age = dataPlayer.Age;
 								playerRow.Stars = dataPlayer.Rating / 4f;
+								playerRow.PotentialStars = dataPlayer.Potential / 4f;
+								playerRow.Form = dataPlayer.Form;
+								playerRow.IsMain = dt?.MainSquad != null && dt.MainSquad.Contains(dataPlayer.Id);
 								MemberContract contract = dataPlayer.Contract;
 								if (contract != null)
 								{
+									playerRow.Salary = contract.Salary;
 									playerRow.ContractEnd = new DateTime(contract.EndDate.Ticks).Date;
 								}
 							}
