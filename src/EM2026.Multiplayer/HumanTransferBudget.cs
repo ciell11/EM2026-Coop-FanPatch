@@ -22,12 +22,32 @@ internal static class HumanTransferBudget
 	}
 
 	private static readonly System.Collections.Generic.Stack<System.Collections.Generic.List<PendingDeal>> Stack = new System.Collections.Generic.Stack<System.Collections.Generic.List<PendingDeal>>();
+	private static readonly System.Collections.Generic.HashSet<string> _announced = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+
+	public static void Reset()
+	{
+		Stack.Clear();
+		_announced.Clear();
+	}
 
 	public static void Apply(Harmony harmony)
 	{
 		int patched = 0;
 		PatchOne(harmony, "TickDueTransfers", "BeforeTickDueTransfers", "AfterTickDueTransfers", ref patched);
 		PatchOne(harmony, "AddToTransfer", "BeforeAddToTransfer", "AfterAddToTransfer", ref patched);
+		try
+		{
+			MethodInfo createContract = AccessTools.Method(typeof(ContractEngine), "CreateNewContractPlayer");
+			if (createContract != null)
+			{
+				harmony.Patch(createContract, postfix: new HarmonyMethod(typeof(HumanTransferBudget), "AfterCreateNewContractPlayer") { priority = 200 });
+				patched++;
+			}
+		}
+		catch (Exception ex)
+		{
+			MpLog.Error("HumanTransferBudget patch CreateNewContractPlayer", ex);
+		}
 		MpLog.Info($"HumanTransferBudget: patched {patched} ContractEngine methods.");
 	}
 
@@ -73,6 +93,33 @@ internal static class HumanTransferBudget
 		ChargeCompletedFromSnapshot();
 	}
 
+	private static void AfterCreateNewContractPlayer(ContractOffer __0)
+	{
+		if (!Session.Active || !Context.OnMainThread || __0 == null || string.IsNullOrEmpty(__0.UserId))
+		{
+			return;
+		}
+		try
+		{
+			Human buyer = Session.OwnerOfTeam(__0.TeamInput);
+			if (buyer == null || !JoinedBuyer(__0.UserId, buyer))
+			{
+				return;
+			}
+			string nick = __0.UserId;
+			try
+			{
+				DataUser u = __0.User;
+				nick = u?.TryCast<DataPlayer>()?.Nick ?? u?.Nick ?? __0.UserId;
+			}
+			catch { }
+			AnnounceTransfer(buyer, __0.UserId, nick, __0.TeamOutput ?? "", __0.TransferPrice);
+		}
+		catch
+		{
+		}
+	}
+
 	private static void CaptureSnapshot(ContractOffer extraOffer)
 	{
 		if (!Session.Active || !Context.OnMainThread)
@@ -116,17 +163,16 @@ internal static class HumanTransferBudget
 		ref System.Collections.Generic.List<PendingDeal> list,
 		ref System.Collections.Generic.HashSet<string> seenUsers)
 	{
-		if (offer == null || offer.TransferPrice <= 0 || string.IsNullOrEmpty(offer.UserId))
+		if (offer == null || string.IsNullOrEmpty(offer.UserId))
 		{
 			return;
 		}
-		// Skip already-inactive historical offers unless this is the offer being added right now or due today.
 		if (!isExtra && !offer.IsActiveNegolations && offer.TransferDate.Ticks > todayTicks)
 		{
 			return;
 		}
 		Human buyer = Session.OwnerOfTeam(offer.TeamInput);
-		if (buyer == null || buyer.IsAnchor)
+		if (buyer == null)
 		{
 			return;
 		}
@@ -138,10 +184,6 @@ internal static class HumanTransferBudget
 		BudgetLedger ledger = (offer.ToAcademy && Context.Academy(buyer) != null)
 			? Context.Academy(buyer)
 			: Context.Club(buyer);
-		if (ledger == null)
-		{
-			return;
-		}
 		seenUsers ??= new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
 		string key = buyer.TeamId + "|" + offer.UserId;
 		if (!seenUsers.Add(key))
@@ -165,10 +207,10 @@ internal static class HumanTransferBudget
 			Nick = nick,
 			Buyer = buyer,
 			SellerId = offer.TeamOutput ?? "",
-			Fee = offer.TransferPrice,
+			Fee = Math.Max(0, offer.TransferPrice),
 			ToAcademy = offer.ToAcademy,
 			Ledger = ledger,
-			TransferBudgetBefore = ledger.TransferBudget
+			TransferBudgetBefore = ledger?.TransferBudget ?? 0
 		});
 	}
 
@@ -187,42 +229,58 @@ internal static class HumanTransferBudget
 		{
 			foreach (PendingDeal deal in list)
 			{
-				// Complete detection: player was NOT in buyer before the call, and IS in buyer now.
 				if (!JoinedBuyer(deal.UserId, deal.Buyer))
 				{
 					continue;
 				}
-				int spent = deal.TransferBudgetBefore - deal.Ledger.TransferBudget;
-				int missing = deal.Fee - Math.Max(0, spent);
-				if (missing <= 0)
+				// 1. Charge missing transfer fee for non-anchor human buyers (deterministic lockstep budget fix).
+				if (!deal.Buyer.IsAnchor && deal.Fee > 0 && deal.Ledger != null)
 				{
-					continue;
-				}
-				try
-				{
-					using (Context.Enter(deal.Buyer))
+					int spent = deal.TransferBudgetBefore - deal.Ledger.TransferBudget;
+					int missing = deal.Fee - Math.Max(0, spent);
+					if (missing > 0)
 					{
-						string sellerName = string.IsNullOrEmpty(deal.SellerId) ? "свободный агент" : VrsCore.TeamName(deal.SellerId);
-						FinancesEventEngine.Instance?.FinanceOperation(-missing, FinanceType.TRANSFER, "Трансфер: " + deal.Nick + " (" + sellerName + ")", deal.Ledger);
-					}
-					MpLog.Event("human-transfer-charge", $"{deal.Buyer.TeamId} paid {missing} for {deal.Nick} (fee {deal.Fee}, before {deal.TransferBudgetBefore}, after {deal.Ledger.TransferBudget})");
-					// Feature #3: Live friend transfer feed notice
-					if (Session.Local != null && deal.Buyer != Session.Local)
-					{
-						string sellerLabel = string.IsNullOrEmpty(deal.SellerId) ? "св. агентов" : VrsCore.TeamName(deal.SellerId);
-						MpGame.Notice($"Трансфер: {VrsCore.TeamName(deal.Buyer.TeamId)} подписал {deal.Nick} из {sellerLabel} за ${deal.Fee:N0}!");
+						try
+						{
+							using (Context.Enter(deal.Buyer))
+							{
+								string sellerName = string.IsNullOrEmpty(deal.SellerId) ? "свободный агент" : VrsCore.TeamName(deal.SellerId);
+								FinancesEventEngine.Instance?.FinanceOperation(-missing, FinanceType.TRANSFER, "Трансфер: " + deal.Nick + " (" + sellerName + ")", deal.Ledger);
+							}
+							MpLog.Event("human-transfer-charge", $"{deal.Buyer.TeamId} paid {missing} for {deal.Nick} (fee {deal.Fee}, before {deal.TransferBudgetBefore}, after {deal.Ledger.TransferBudget})");
+						}
+						catch (Exception ex)
+						{
+							MpLog.Error("HumanTransferBudget charge for " + deal.Buyer.TeamId + " / " + deal.Nick, ex);
+						}
 					}
 				}
-				catch (Exception ex)
-				{
-					MpLog.Error("HumanTransferBudget charge for " + deal.Buyer.TeamId + " / " + deal.Nick, ex);
-				}
+				// 2. Always announce friend's completed signing (host OR client, paid OR free agent!).
+				AnnounceTransfer(deal.Buyer, deal.UserId, deal.Nick, deal.SellerId, deal.Fee);
 			}
 		}
 		catch (Exception ex)
 		{
 			MpLog.Error("HumanTransferBudget.ChargeCompletedFromSnapshot", ex);
 		}
+	}
+
+	private static void AnnounceTransfer(Human buyer, string userId, string nick, string sellerId, int fee)
+	{
+		if (buyer == null || Session.Local == null || buyer == Session.Local)
+		{
+			return;
+		}
+		string dedup = $"{GlobalValues.CurrentDate.Ticks}|{buyer.TeamId}|{userId}";
+		if (!_announced.Add(dedup))
+		{
+			return;
+		}
+		string buyerName = VrsCore.TeamName(buyer.TeamId);
+		string sellerLabel = string.IsNullOrEmpty(sellerId) ? "свободных агентов" : VrsCore.TeamName(sellerId);
+		string feeLabel = fee > 0 ? $" за ${fee:N0}" : " (бесплатно)";
+		MpGame.Notice($"Трансфер друга: {buyerName} подписал {nick} из {sellerLabel}{feeLabel}!");
+		MpLog.Event("friend-transfer-feed", $"{buyer.TeamId} signed {nick} from {sellerId} fee={fee}");
 	}
 
 	internal static bool JoinedBuyer(string userId, Human buyer)
