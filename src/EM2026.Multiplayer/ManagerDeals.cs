@@ -156,6 +156,7 @@ internal static class ManagerDeals
 		{
 			return false;
 		}
+		CoopRivalry.WarnOnOffer(current, player);
 		int salary = 0;
 		try
 		{
