@@ -38,7 +38,6 @@ internal static class CompetingOffers
 				AccessTools.Method(typeof(PlayerTransferWindow), "Renew"),
 				AccessTools.Method(typeof(PlayerTransferWindow), "Buy"),
 				AccessTools.Method(typeof(PopupCreator), "ShowTransferOffer"),
-				AccessTools.Method(typeof(PopupCreator), "ShowContractOffer"),
 				AccessTools.Method(typeof(UserContextMenuBuilder), "BuildItems")
 			};
 			foreach (MethodInfo methodInfo in scoped)
