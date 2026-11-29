@@ -219,6 +219,7 @@ internal static class CompetingOffers
 			{
 				return;
 			}
+			CoopRivalry.WarnOnOffer(bidder, player);
 			// Ignore manager-to-manager bids (those are between buyer and seller, not a bidding war).
 			Human sellerHuman = string.IsNullOrEmpty(player.TeamId) ? null : Session.OwnerOfTeam(player.TeamId);
 			if (sellerHuman != null)
