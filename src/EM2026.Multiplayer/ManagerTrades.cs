@@ -20,12 +20,20 @@ internal static class ManagerTrades
 
 	internal static readonly List<TradeOffer> Pending = new List<TradeOffer>();
 
+	private static readonly HashSet<string> _inFlight = new HashSet<string>(StringComparer.Ordinal);
+
 	private static int _seq;
 
 	public static void Reset()
 	{
 		Pending.Clear();
+		_inFlight.Clear();
 		_seq = 0;
+	}
+
+	public static bool IsInFlight(string tradeId)
+	{
+		return !string.IsNullOrEmpty(tradeId) && _inFlight.Contains(tradeId);
 	}
 
 	public static int IncomingCountForLocal()
@@ -44,76 +52,43 @@ internal static class ManagerTrades
 		{
 			return false;
 		}
-		if (!CommandBus.ActingAllowed())
-		{
-			MpGame.Notice("Снимите готовность (F7), чтобы отправить предложение обмена.");
-			return false;
-		}
 		string id = $"tr_{Session.Local.Slot}_{MpLog.Day}_{++_seq}";
 		string data = string.Join("|", id, Session.Local.TeamId, toTeamId, givePlayerId, wantPlayerId, cashFromProposer.ToString(CultureInfo.InvariantCulture));
-		Command c = new Command
-		{
-			Day = MpLog.Day,
-			Slot = Session.Local.Slot,
-			Op = "trade-propose",
-			Data = data
-		};
-		CommandBus.Issue(c);
-		if (CommandBus.HostOrders == null || !CommandBus.HostOrders())
-		{
-			CommandBus.Apply(c);
-		}
-		return true;
+		return CommandBus.IssueOrdered("trade-propose", data, "Снимите готовность (F7), чтобы отправить предложение обмена.");
 	}
 
 	public static bool Accept(string tradeId)
 	{
-		if (!Session.Active || Session.Local == null || string.IsNullOrEmpty(tradeId))
+		if (string.IsNullOrEmpty(tradeId) || _inFlight.Contains(tradeId))
 		{
 			return false;
 		}
-		if (!CommandBus.ActingAllowed())
+		if (!CommandBus.IssueOrdered("trade-accept", tradeId, "Снимите готовность (F7), чтобы принять обмен."))
 		{
-			MpGame.Notice("Снимите готовность (F7), чтобы принять обмен.");
 			return false;
 		}
-		Command c = new Command
+		if (CommandBus.HostOrders != null && CommandBus.HostOrders())
 		{
-			Day = MpLog.Day,
-			Slot = Session.Local.Slot,
-			Op = "trade-accept",
-			Data = tradeId
-		};
-		CommandBus.Issue(c);
-		if (CommandBus.HostOrders == null || !CommandBus.HostOrders())
-		{
-			CommandBus.Apply(c);
+			_inFlight.Add(tradeId);
+			PlayerAreaPage.MarkDirty();
 		}
 		return true;
 	}
 
 	public static bool Decline(string tradeId)
 	{
-		if (!Session.Active || Session.Local == null || string.IsNullOrEmpty(tradeId))
+		if (string.IsNullOrEmpty(tradeId) || _inFlight.Contains(tradeId))
 		{
 			return false;
 		}
-		if (!CommandBus.ActingAllowed())
+		if (!CommandBus.IssueOrdered("trade-decline", tradeId, "Снимите готовность (F7), чтобы отклонить обмен."))
 		{
-			MpGame.Notice("Снимите готовность (F7), чтобы отклонить обмен.");
 			return false;
 		}
-		Command c = new Command
+		if (CommandBus.HostOrders != null && CommandBus.HostOrders())
 		{
-			Day = MpLog.Day,
-			Slot = Session.Local.Slot,
-			Op = "trade-decline",
-			Data = tradeId
-		};
-		CommandBus.Issue(c);
-		if (CommandBus.HostOrders == null || !CommandBus.HostOrders())
-		{
-			CommandBus.Apply(c);
+			_inFlight.Add(tradeId);
+			PlayerAreaPage.MarkDirty();
 		}
 		return true;
 	}
@@ -167,7 +142,7 @@ internal static class ManagerTrades
 							$"• Вы получаете: {giveNick}\n" +
 							$"• Вы отдаёте: {wantNick}\n" +
 							(string.IsNullOrEmpty(cashStr) ? "" : $"• Доплата: {cashStr}\n") +
-							"\nОткройте вкладку «Игроки → Обмен», чтобы принять или отклонить сделку.");
+							"\nОткройте «Зона игроков → Обмен», чтобы принять или отклонить сделку.");
 					DataEmails.Add(email);
 				}
 			}
@@ -185,7 +160,7 @@ internal static class ManagerTrades
 			}
 			else if (Session.Local.TeamId == offer.ToTeamId)
 			{
-				MpGame.Notice($"{VrsCore.TeamName(offer.FromTeamId)} предлагает обмен: {giveNick} ↔ {wantNick}! Откройте «Игроки → Обмен».");
+				MpGame.Notice($"{VrsCore.TeamName(offer.FromTeamId)} предлагает обмен: {giveNick} ↔ {wantNick}! Откройте «Зона игроков → Обмен».");
 			}
 		}
 		PlayerAreaPage.MarkDirty();
@@ -194,6 +169,7 @@ internal static class ManagerTrades
 	internal static void ApplyAccept(Command c, Human issuer)
 	{
 		string tradeId = c.Data ?? "";
+		_inFlight.Remove(tradeId);
 		TradeOffer offer = Pending.FirstOrDefault((TradeOffer t) => t.Id == tradeId);
 		if (offer == null)
 		{
@@ -208,6 +184,7 @@ internal static class ManagerTrades
 		if (fromH?.Team == null || toH?.Team == null || giveP == null || wantP == null)
 		{
 			MpLog.Event("trade-failed", tradeId + ": missing team or player");
+			PlayerAreaPage.MarkDirty();
 			return;
 		}
 		if (giveP.TeamId != fromH.TeamId || wantP.TeamId != toH.TeamId)
@@ -217,10 +194,10 @@ internal static class ManagerTrades
 			{
 				MpGame.Notice("Обмен отменён: один из игроков уже сменил клуб.");
 			}
+			PlayerAreaPage.MarkDirty();
 			return;
 		}
 
-		// Verify transfer budget if cash is involved
 		int cash = offer.CashFromProposer;
 		if (cash > 0)
 		{
@@ -232,6 +209,7 @@ internal static class ManagerTrades
 				{
 					MpGame.Notice($"Обмен сорвался: у {VrsCore.TeamName(fromH.TeamId)} недостаточно трансферного бюджета (${cash:N0}).");
 				}
+				PlayerAreaPage.MarkDirty();
 				return;
 			}
 		}
@@ -246,11 +224,11 @@ internal static class ManagerTrades
 				{
 					MpGame.Notice($"Обмен сорвался: у {VrsCore.TeamName(toH.TeamId)} недостаточно трансферного бюджета (${need:N0}).");
 				}
+				PlayerAreaPage.MarkDirty();
 				return;
 			}
 		}
 
-		// Swap both players deterministically
 		try
 		{
 			bool giveWasMain = fromH.Team.MainSquad != null && fromH.Team.MainSquad.Contains(giveP.Id);
@@ -304,9 +282,11 @@ internal static class ManagerTrades
 	internal static void ApplyDecline(Command c, Human issuer)
 	{
 		string tradeId = c.Data ?? "";
+		_inFlight.Remove(tradeId);
 		TradeOffer offer = Pending.FirstOrDefault((TradeOffer t) => t.Id == tradeId);
 		if (offer == null)
 		{
+			PlayerAreaPage.MarkDirty();
 			return;
 		}
 		Pending.Remove(offer);
