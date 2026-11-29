@@ -1061,6 +1061,25 @@ internal static class PlayerArea
 		return result;
 	}
 
+	internal static (int Count, string Nearest) EventsInNextDays(System.Collections.Generic.List<Upcoming> events, string teamId, int days)
+	{
+		if (events == null || string.IsNullOrEmpty(teamId)) return (0, null);
+		DateTime today = Today;
+		DateTime limit = today.AddDays(days);
+		int count = 0;
+		string nearest = null;
+		foreach (Upcoming e in events)
+		{
+			if (e == null || e.Start > limit || e.End < today) continue;
+			if (e.Who.Any(((string Team, string Status) w) => w.Team == teamId))
+			{
+				count++;
+				if (nearest == null) nearest = e.Name;
+			}
+		}
+		return (count, nearest);
+	}
+
 	internal static float AverageAge(string teamId)
 	{
 		try
