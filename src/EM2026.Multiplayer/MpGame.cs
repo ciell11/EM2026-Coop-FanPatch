@@ -635,6 +635,16 @@ public class MpGame : MonoBehaviour
 			CommandBus.ResetSession();
 			MatchCommands.ResetSession();
 			ManagerTrades.Reset();
+			CoopRivalry.Reset();
+			HumanTransferBudget.Reset();
+			try
+			{
+				WindowHost.Hide();
+			}
+			catch
+			{
+			}
+			CoopPerfBoost.OnSceneLeaving();
 			MpSave.ForgetHost();
 			LedgerWatch.Forget();
 			DayChecksum.Forget();
@@ -1462,6 +1472,7 @@ public class MpGame : MonoBehaviour
 			ReadWatch.UseShared();
 			Stopwatch stopwatch = Stopwatch.StartNew();
 			DayRunner.SimulateDay();
+			CoopRivalry.TickDay();
 			long elapsedMilliseconds = stopwatch.ElapsedMilliseconds;
 			_lastStops = DayStop.CheckAll();
 			long elapsedMilliseconds2 = stopwatch.ElapsedMilliseconds;
