@@ -358,6 +358,35 @@ public static class CommandBus
 		Sent?.Invoke(c);
 	}
 
+	internal static bool IssueOrdered(string op, string data, string blockedNotice = null)
+	{
+		if (!Session.Active || Session.Local == null)
+		{
+			return false;
+		}
+		if (!ActingAllowed())
+		{
+			if (!string.IsNullOrEmpty(blockedNotice))
+			{
+				MpGame.Notice(blockedNotice);
+			}
+			return false;
+		}
+		Command c = new Command
+		{
+			Day = MpLog.Day,
+			Slot = Session.Local.Slot,
+			Op = op,
+			Data = data ?? ""
+		};
+		Issue(c);
+		if (HostOrders == null || !HostOrders())
+		{
+			Apply(c);
+		}
+		return true;
+	}
+
 	public static void Apply(Command c)
 	{
 		Human human = Session.BySlot(c.Slot) ?? throw new System.InvalidOperationException("No human in slot " + c.Slot);
@@ -410,6 +439,30 @@ public static class CommandBus
 						break;
 					case "trade-decline":
 						ManagerTrades.ApplyDecline(c, human);
+						break;
+					case "bet-propose":
+						CoopRivalry.ApplyBetPropose(c, human);
+						break;
+					case "bet-accept":
+						CoopRivalry.ApplyBetAccept(c, human);
+						break;
+					case "bet-decline":
+						CoopRivalry.ApplyBetDecline(c, human);
+						break;
+					case "scrim-propose":
+						CoopRivalry.ApplyScrimPropose(c, human);
+						break;
+					case "scrim-accept":
+						CoopRivalry.ApplyScrimAccept(c, human);
+						break;
+					case "scrim-decline":
+						CoopRivalry.ApplyScrimDecline(c, human);
+						break;
+					case "pact-set":
+						CoopRivalry.ApplyPactSet(c, human);
+						break;
+					case "pact-clear":
+						CoopRivalry.ApplyPactClear(c, human);
 						break;
 					default:
 						throw new System.NotSupportedException("Unknown command " + c.Op);
