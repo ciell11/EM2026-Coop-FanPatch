@@ -48,6 +48,7 @@ internal static class CoopPerfBoost
 	private static bool _raycasterHooked;
 
 	// Integrated Better130Optimizer state (eliminates UI & day-skip lag with IamgriBetter 1.3.0)
+	private static Assembly _attachedCoreAsm;
 	private static Assembly _attachedBetterAsm;
 	private static float _nextBetterDiscoverTime;
 	private static FieldInfo _menuUiField;
@@ -162,11 +163,14 @@ internal static class CoopPerfBoost
 		{
 			System.Type uiKit = Iamgri.CoreType("UiKit");
 			Assembly coreAsm = uiKit?.Assembly;
-			if (coreAsm != null)
+			if (coreAsm == null || coreAsm == _attachedCoreAsm)
 			{
-				OnCoreAttached(coreAsm);
+				return;
 			}
-			if (!_raycasterHooked && MpConfig.PerfDisableHiddenRaycasters.Value && uiKit != null)
+			_attachedCoreAsm = coreAsm;
+			_raycasterHooked = false;
+			OnCoreAttached(coreAsm);
+			if (MpConfig.PerfDisableHiddenRaycasters.Value && uiKit != null)
 			{
 				MethodInfo unseen = uiKit.GetMethod("Unseen", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
 				if (unseen != null)
@@ -175,6 +179,20 @@ internal static class CoopPerfBoost
 					_raycasterHooked = true;
 				}
 			}
+		}
+		catch
+		{
+		}
+	}
+
+	public static void OnSceneLeaving()
+	{
+		try
+		{
+			_lastMenuUiPtr = System.IntPtr.Zero;
+			_lastMenuUiActive = false;
+			_frozenCacheValid = false;
+			InvalidateColorCaches();
 		}
 		catch
 		{
