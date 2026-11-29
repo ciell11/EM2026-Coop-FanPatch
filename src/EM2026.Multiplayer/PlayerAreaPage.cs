@@ -240,16 +240,18 @@ internal static class PlayerAreaPage
 		DateTime today = PlayerArea.Today;
 		List<PlayerArea.Club> mains = clubs.Where((PlayerArea.Club c) => !c.IsAcademy).ToList();
 		Dictionary<string, PlayerArea.TransferBalance> balances = PlayerArea.TransferBalances(clubs);
+		List<PlayerArea.Upcoming> upcoming = PlayerArea.Events(clubs);
 		List<PlayerArea.Move> moves = PlayerArea.Moves(clubs, today.AddDays(-365.0), 40);
 
 		Section("Таблица лидеров", delegate { Leaderboard(clubs); });
 
 		if (mains.Count >= 2)
 		{
-			Section("Сравнение клубов (1 на 1)", delegate { ClubVsClub(clubs, mains, balances); });
+			Section("Сравнение клубов (1 на 1)", delegate { ClubVsClub(clubs, mains, balances, upcoming); });
+			Section("Пятёрка против Пятёрки (по ролям)", delegate { FiveVsFiveRoles(clubs, mains); });
 		}
 
-		Section("Ближайшие турниры", delegate { Events(clubs, PlayerArea.Events(clubs)); });
+		Section("Ближайшие турниры", delegate { Events(clubs, upcoming); });
 		Section("Трансферы", delegate { Moves(clubs, moves.Take(30).ToList()); });
 	}
 
@@ -265,6 +267,7 @@ internal static class PlayerAreaPage
 		List<PlayerArea.PlayerRow> allPlayers = PlayerArea.Players(clubs, today.AddDays(-365.0));
 
 		Section("Зал славы коопа", delegate { HallOfFame(clubs, mains, allClashes, moves, balances, allPlayers); });
+		Section("Доска достижений коопа", delegate { AchievementsBoard(); });
 		Section("Топ-10 игроков коопа", delegate { TopCoopPlayers(allPlayers); });
 		Section("Итоги по годам", delegate { YearlyChampionsCard(mains); });
 
@@ -410,6 +413,43 @@ internal static class PlayerAreaPage
 		}
 	}
 
+	// ==================== FEATURE #1: CO-OP ACHIEVEMENTS BOARD ====================
+
+	private static void AchievementsBoard()
+	{
+		var defs = new (string Key, string Title, string Cond)[]
+		{
+			("first_trophy", "Первый трофей", "Выиграть любой турнир"),
+			("major_winner", "Чемпион мейджора", "Выиграть Major-турнир"),
+			("world_no1", "Топ-1 мира VRS", "Занять #1 место в мировом рейтинге VRS"),
+			("millionaire", "Миллионер ($1M+)", "Набрать $1,000,000+ призовых за год"),
+			("derby_king", "Король дерби", "Одержать 3+ побед в очных встречах (H2H)"),
+			("big_transfer", "Громкий трансфер", "Подписать игрока за $500,000+")
+		};
+		int unlocked = defs.Count(d => CoopRivalry.Achievements.ContainsKey(d.Key));
+		Transform card = PageKit.Card(_content, "Доска достижений коопа", $"открыто {unlocked} из {defs.Length} • кто первый выполнил в этой карьере", -1f);
+		PageKit.Head(card, ("СТАТУС", 118f), ("ДОСТИЖЕНИЕ", 240f), ("КТО ОТКРЫЛ / УСЛОВИЕ", -1f), ("ДАТА", 114f));
+		foreach (var d in defs)
+		{
+			GameObject row = PageKit.Row(card, 38f);
+			if (CoopRivalry.Achievements.TryGetValue(d.Key, out CoopRivalry.AchievementUnlock u) && u != null)
+			{
+				PageKit.Pill(row, "ОТКРЫТО", 118f, PageKit.PillGood);
+				PageKit.Cell(row, d.Title, 240f, 15f, bold: true, PageKit.Gold);
+				string det = string.IsNullOrEmpty(u.Detail) ? "" : ("  •  " + u.Detail);
+				PageKit.Cell(row, "★ " + VrsCore.TeamName(u.TeamId) + det, -1f, 15f, bold: true, PageKit.Text);
+				PageKit.Cell(row, u.DateTicks > 0 ? new DateTime(u.DateTicks).ToString("d MMM yy", PageKit.Inv) : "—", 114f, 14f, bold: false, PageKit.Soft);
+			}
+			else
+			{
+				PageKit.Pill(row, "ЗАКРЫТО", 118f, PageKit.PillMid);
+				PageKit.Cell(row, d.Title, 240f, 15f, bold: false, PageKit.Soft);
+				PageKit.Cell(row, d.Cond, -1f, 14f, bold: false, PageKit.Dim);
+				PageKit.Cell(row, "—", 114f, 14f, bold: false, PageKit.Dim);
+			}
+		}
+	}
+
 	// ==================== FEATURE #7: TOP-10 CO-OP PLAYERS ====================
 
 	private static void TopCoopPlayers(List<PlayerArea.PlayerRow> allPlayers)
@@ -470,7 +510,7 @@ internal static class PlayerAreaPage
 
 	// ==================== CLUB VS CLUB (1v1) + FEATURE #10: FRIEND ROSTER & CONTRACTS ====================
 
-	private static void ClubVsClub(List<PlayerArea.Club> allClubs, List<PlayerArea.Club> mains, Dictionary<string, PlayerArea.TransferBalance> balances)
+	private static void ClubVsClub(List<PlayerArea.Club> allClubs, List<PlayerArea.Club> mains, Dictionary<string, PlayerArea.TransferBalance> balances, List<PlayerArea.Upcoming> upcoming)
 	{
 		if (mains.Count < 2) return;
 
@@ -535,6 +575,13 @@ internal static class PlayerAreaPage
 			(bb != null && (bb.Spent > 0 || bb.Earned > 0)) ? $"{(netB >= 0 ? "+" : "-")}{PageKit.Money(Math.Abs(netB))} (куплено {PageKit.Money(bb.Spent)})" : "$0",
 			netA > netB ? 1 : (netB > netA ? 2 : 0));
 
+		// Feature #9: 14-day schedule load comparison
+		var schA = PlayerArea.EventsInNextDays(upcoming, a.TeamId, 14);
+		var schB = PlayerArea.EventsInNextDays(upcoming, b.TeamId, 14);
+		string sA = schA.Count > 0 ? $"{schA.Count} турн. ({Short(schA.Nearest)})" : "свободно (0 турн.)";
+		string sB = schB.Count > 0 ? $"{schB.Count} турн. ({Short(schB.Nearest)})" : "свободно (0 турн.)";
+		CompareRow("График на 14 дней", sA, sB, 0);
+
 		// Feature #10: One-click friend roster & contracts button right inside ClubVsClub!
 		GameObject btnRow = PageKit.Row(card, 48f, line: false);
 		PageKit.Cell(btnRow, "Быстрый просмотр состава, зарплат и истекающих контрактов:", -1f, 14f, bold: false, PageKit.Soft);
@@ -557,6 +604,72 @@ internal static class PlayerAreaPage
 				FriendRosterSnapshot(allClubs, targetClub);
 			}
 		}
+	}
+
+	// ==================== FEATURE #4: 5v5 ROLE-BY-ROLE COMPARISON ====================
+
+	private static void FiveVsFiveRoles(List<PlayerArea.Club> allClubs, List<PlayerArea.Club> mains)
+	{
+		if (mains.Count < 2) return;
+		PlayerArea.Club a = mains.FirstOrDefault((PlayerArea.Club c) => c.Local) ?? mains[0];
+		PlayerArea.Club b = mains.FirstOrDefault((PlayerArea.Club c) => c != a) ?? mains[1];
+
+		List<PlayerArea.PlayerRow> allP = PlayerArea.Players(new List<PlayerArea.Club> { a, b }, PlayerArea.Today.AddDays(-365.0));
+		List<PlayerArea.PlayerRow> fiveA = BuildRoleSlots(allP.Where((PlayerArea.PlayerRow p) => p.Club == a.TeamId && p.IsMain).ToList());
+		List<PlayerArea.PlayerRow> fiveB = BuildRoleSlots(allP.Where((PlayerArea.PlayerRow p) => p.Club == b.TeamId && p.IsMain).ToList());
+
+		string[] labels = new string[5] { "AWPer", "IGL / Капитан", "Рифлер #1", "Рифлер #2", "Рифлер #3" };
+		Transform card = PageKit.Card(_content, $"Пятёрка против Пятёрки (по ролям): {a.Name} vs {b.Name}", "прямое сравнение основных пятёрок по позициям", -1f);
+		PageKit.Head(card, ("ПОЗИЦИЯ", 150f), (a.Name.ToUpperInvariant(), -1f), ("VS", 44f), (b.Name.ToUpperInvariant(), -1f));
+
+		for (int i = 0; i < 5; i++)
+		{
+			PlayerArea.PlayerRow pa = i < fiveA.Count ? fiveA[i] : null;
+			PlayerArea.PlayerRow pb = i < fiveB.Count ? fiveB[i] : null;
+			int win = 0;
+			if (pa != null && pb != null)
+			{
+				if (pa.Stars > pb.Stars + 0.05f) win = 1;
+				else if (pb.Stars > pa.Stars + 0.05f) win = 2;
+			}
+			else if (pa != null) win = 1;
+			else if (pb != null) win = 2;
+
+			GameObject r = PageKit.Row(card, 38f);
+			PageKit.Cell(r, labels[i], 150f, 14f, bold: true, PageKit.Gold);
+			PageKit.Cell(r, FormatRolePlayer(pa), -1f, 14f, bold: win == 1, win == 1 ? PageKit.Good : PageKit.Text);
+			PageKit.Cell(r, "vs", 44f, 13f, bold: false, PageKit.Dim, TextAlignmentOptions.Center);
+			PageKit.Cell(r, FormatRolePlayer(pb), -1f, 14f, bold: win == 2, win == 2 ? PageKit.Good : PageKit.Text);
+		}
+	}
+
+	private static List<PlayerArea.PlayerRow> BuildRoleSlots(List<PlayerArea.PlayerRow> main)
+	{
+		List<PlayerArea.PlayerRow> pool = new List<PlayerArea.PlayerRow>(main ?? Enumerable.Empty<PlayerArea.PlayerRow>());
+		PlayerArea.PlayerRow[] slots = new PlayerArea.PlayerRow[5];
+
+		PlayerArea.PlayerRow awp = pool.Where((PlayerArea.PlayerRow p) => (p.Role ?? "").IndexOf("AWP", StringComparison.OrdinalIgnoreCase) >= 0)
+			.OrderByDescending((PlayerArea.PlayerRow p) => p.Stars).FirstOrDefault();
+		if (awp != null) { slots[0] = awp; pool.Remove(awp); }
+
+		PlayerArea.PlayerRow igl = pool.Where((PlayerArea.PlayerRow p) => (p.Role ?? "").IndexOf("IGL", StringComparison.OrdinalIgnoreCase) >= 0)
+			.OrderByDescending((PlayerArea.PlayerRow p) => p.Stars).FirstOrDefault();
+		if (igl != null) { slots[1] = igl; pool.Remove(igl); }
+
+		pool.Sort((PlayerArea.PlayerRow x, PlayerArea.PlayerRow y) => y.Stars.CompareTo(x.Stars));
+		int pi = 0;
+		for (int i = 0; i < 5 && pi < pool.Count; i++)
+		{
+			if (slots[i] == null) slots[i] = pool[pi++];
+		}
+		return slots.ToList();
+	}
+
+	private static string FormatRolePlayer(PlayerArea.PlayerRow p)
+	{
+		if (p == null) return "—";
+		string hltv = p.Maps > 0 ? $" • {p.Rating.ToString("0.00", PageKit.Inv)} rtg" : "";
+		return $"{p.Nick}  ({p.Stars.ToString("0.0", PageKit.Inv)}★ • {p.Age}л{hltv})";
 	}
 
 	private static void FriendRosterSnapshot(List<PlayerArea.Club> allClubs, PlayerArea.Club friendClub)
