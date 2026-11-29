@@ -2,9 +2,14 @@
 
 > **Disclaimer:** This is an **unofficial community fan patch** built on top of **Esports Manager 2026 Co-op (`EM2026.Multiplayer` v0.4.9)** for full stability and compatibility with **iamgri mod 4.1.1** and **IamgriBetter 1.3.0-hotfix**. All credit for the original game, co-op layer, `iamgri mod`, `IamgriBetter`, and `EM2026PerfBoost` belongs to their respective authors.
 
-## Latest Stable Release: `v0.4.9.6`
+## Latest Stable Release: `v0.4.9.7`
 
-### Critical Stability, Desync & Crash Fixes in `v0.4.9.6`
+### What's New in `v0.4.9.7` (Bidding War Hotfix)
+- **Fixed Competing Bids / Outbidding on the Same Player (`CompetingOffers`):**
+  - Scoped `PlayerTransferWindow` (`Init`/`Renew`/`Buy`), `TransferOfferPopup.Init`, `ContractOfferPopup` (`Init`/`CreateOffer`), `PopupCreator` (`ShowTransferOffer`/`ShowContractOffer`), and patched `AiMarketRules.HasActiveNegotiations`.
+  - Added a local-UI fallback in `CompetingOffers.AfterBusy` (strictly when `!Lockstep.Simulating && !CommandBus.Applying`) so NO vanilla, `iamgri`, or `IamgriBetter` UI screen can grey out the offer button when another human manager has an active bid — while keeping AI behavior and lockstep determinism 100% intact.
+
+### Included from `v0.4.9.6` Stable
 - **Fixed Client-Side Lockstep Ordering (`NetSession` + `CommandBus` + `ManagerTrades`):**
   - Fixed a critical bug in `v0.4.9.5-beta` where custom client commands (`trade-accept`, `trade-decline`, `trade-propose`) were added to `_pendingLocal` and skipped when broadcast back by the host, causing client trades not to apply locally and triggering a next-day desync.
   - Added unified host-ordered dispatch (`NetSession.IsHostOrderedOp` + `CommandBus.IssueOrdered`) and button debounce for all custom co-op actions (trades, bets, scrims, pacts).
