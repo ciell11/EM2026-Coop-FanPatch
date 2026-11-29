@@ -54,6 +54,14 @@ internal static class CoopRivalry
 		public long UntilTicks { get; set; }
 	}
 
+	internal sealed class AchievementUnlock
+	{
+		public string Key { get; set; }
+		public string TeamId { get; set; }
+		public long DateTicks { get; set; }
+		public string Detail { get; set; }
+	}
+
 	internal sealed class RivalrySave
 	{
 		public List<BetOffer> Bets { get; set; } = new List<BetOffer>();
@@ -62,6 +70,10 @@ internal static class CoopRivalry
 		public Dictionary<string, long> LastScrimTicks { get; set; } = new Dictionary<string, long>(StringComparer.Ordinal);
 		public List<NapPact> Pacts { get; set; } = new List<NapPact>();
 		public Dictionary<string, List<string>> ProtectedTargets { get; set; } = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+		public Dictionary<string, AchievementUnlock> Achievements { get; set; } = new Dictionary<string, AchievementUnlock>(StringComparer.Ordinal);
+		public Dictionary<string, int> NotifiedTitles { get; set; } = new Dictionary<string, int>(StringComparer.Ordinal);
+		public Dictionary<string, int> NotifiedVrsBand { get; set; } = new Dictionary<string, int>(StringComparer.Ordinal);
+		public bool MilestonesSeeded { get; set; }
 	}
 
 	private static readonly string[] CsMaps = new string[7] { "Mirage", "Inferno", "Nuke", "Ancient", "Anubis", "Dust2", "Train" };
@@ -72,6 +84,10 @@ internal static class CoopRivalry
 	internal static readonly Dictionary<string, long> LastScrimTicks = new Dictionary<string, long>(StringComparer.Ordinal);
 	internal static readonly List<NapPact> Pacts = new List<NapPact>();
 	internal static readonly Dictionary<string, List<string>> ProtectedTargets = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+	internal static readonly Dictionary<string, AchievementUnlock> Achievements = new Dictionary<string, AchievementUnlock>(StringComparer.Ordinal);
+	private static readonly Dictionary<string, int> _notifiedTitles = new Dictionary<string, int>(StringComparer.Ordinal);
+	private static readonly Dictionary<string, int> _notifiedVrsBand = new Dictionary<string, int>(StringComparer.Ordinal);
+	private static bool _milestonesSeeded;
 
 	private static readonly HashSet<string> _inFlight = new HashSet<string>(StringComparer.Ordinal);
 	private static int _seq;
@@ -84,6 +100,10 @@ internal static class CoopRivalry
 		LastScrimTicks.Clear();
 		Pacts.Clear();
 		ProtectedTargets.Clear();
+		Achievements.Clear();
+		_notifiedTitles.Clear();
+		_notifiedVrsBand.Clear();
+		_milestonesSeeded = false;
 		_inFlight.Clear();
 		_seq = 0;
 	}
@@ -621,15 +641,16 @@ internal static class CoopRivalry
 			long todayTicks = new DateTime(GlobalValues.CurrentDate.Ticks).Date.Ticks;
 			Pacts.RemoveAll((NapPact x) => x.UntilTicks < todayTicks);
 
+			List<PlayerArea.Club> clubs = PlayerArea.Clubs();
+			UpdateAchievementsAndMilestones(clubs, todayTicks);
+
 			List<BetOffer> activeBets = Bets.Where((BetOffer b) => b.Accepted && !b.Settled).ToList();
 			if (activeBets.Count == 0) return;
 
-			List<PlayerArea.Club> clubs = null;
 			foreach (BetOffer bet in activeBets)
 			{
 				if (bet.Kind == "derby")
 				{
-					clubs ??= PlayerArea.Clubs();
 					DateTime since = new DateTime(bet.CreatedTicks).Date;
 					List<PlayerArea.Clash> clashes = PlayerArea.Clashes(clubs, since);
 					PlayerArea.Clash match = clashes
@@ -656,6 +677,120 @@ internal static class CoopRivalry
 		{
 			MpLog.Error("CoopRivalry.TickDay", ex);
 		}
+	}
+
+	private static void UpdateAchievementsAndMilestones(List<PlayerArea.Club> allClubs, long todayTicks)
+	{
+		if (allClubs == null || allClubs.Count == 0) return;
+		List<PlayerArea.Club> mains = allClubs.Where((PlayerArea.Club c) => !c.IsAcademy).OrderBy((PlayerArea.Club c) => c.TeamId, StringComparer.Ordinal).ToList();
+		if (mains.Count == 0) return;
+
+		bool quiet = !_milestonesSeeded;
+
+		void TryUnlock(string key, string title, string teamId, string detail)
+		{
+			if (Achievements.ContainsKey(key)) return;
+			Achievements[key] = new AchievementUnlock
+			{
+				Key = key,
+				TeamId = teamId,
+				DateTicks = todayTicks,
+				Detail = detail ?? ""
+			};
+			MpLog.Event("coop-achievement", $"{key}: {teamId} ({detail})");
+			if (!quiet)
+			{
+				MpGame.Notice($"Достижение коопа: {VrsCore.TeamName(teamId)} первым открыл «{title}»!");
+			}
+		}
+
+		// Feature #1 & #5: Trophies, VRS Milestones & Achievements
+		foreach (PlayerArea.Club c in mains)
+		{
+			// 1. First trophy
+			if (c.Titles > 0)
+			{
+				TryUnlock("first_trophy", "Первый трофей", c.TeamId, c.LastTitle ?? "Турнир");
+				if (!string.IsNullOrEmpty(c.LastTitle) && c.LastTitle.IndexOf("Major", StringComparison.OrdinalIgnoreCase) >= 0)
+				{
+					TryUnlock("major_winner", "Чемпион мейджора", c.TeamId, c.LastTitle);
+				}
+			}
+			// 2. World #1 VRS
+			if (c.Standing.Points > 0 && c.Standing.Place == 1)
+			{
+				TryUnlock("world_no1", "Топ-1 мира VRS", c.TeamId, $"{c.Standing.Points:N0} pts");
+			}
+			// 3. $1M prize money
+			if (c.Prize >= 1000000L)
+			{
+				TryUnlock("millionaire", "Миллионер ($1M призовых)", c.TeamId, PageKit.Money(c.Prize));
+			}
+
+			// Feature #5: Friend big milestone notifications
+			_notifiedTitles.TryGetValue(c.TeamId, out int prevTitles);
+			if (c.Titles > prevTitles)
+			{
+				_notifiedTitles[c.TeamId] = c.Titles;
+				if (!quiet && !c.Local)
+				{
+					string tName = string.IsNullOrEmpty(c.LastTitle) ? "турнир" : c.LastTitle;
+					MpGame.Notice($"Трофей друга! {c.Name} выиграл {tName} (всего титулов: {c.Titles})!");
+				}
+			}
+			else if (quiet)
+			{
+				_notifiedTitles[c.TeamId] = c.Titles;
+			}
+
+			int curBand = (c.Standing.Points > 0 && c.Standing.Place > 0)
+				? (c.Standing.Place == 1 ? 2 : (c.Standing.Place <= 5 ? 1 : 0))
+				: 0;
+			_notifiedVrsBand.TryGetValue(c.TeamId, out int prevBand);
+			if (curBand > prevBand)
+			{
+				_notifiedVrsBand[c.TeamId] = curBand;
+				if (!quiet && !c.Local)
+				{
+					if (curBand == 2)
+						MpGame.Notice($"Рекорд друга! {c.Name} вышел на #1 место мира в рейтинге VRS!");
+					else if (curBand == 1)
+						MpGame.Notice($"Прорыв друга! {c.Name} вошёл в Топ-5 мира VRS (#{c.Standing.Place})!");
+				}
+			}
+			else if (quiet)
+			{
+				_notifiedVrsBand[c.TeamId] = curBand;
+			}
+		}
+
+		// 4. Derby King (3+ H2H wins)
+		if (!Achievements.ContainsKey("derby_king") && mains.Count >= 2)
+		{
+			List<PlayerArea.Clash> clashes = PlayerArea.Clashes(allClubs, DateTime.MinValue);
+			foreach (PlayerArea.Club c in mains)
+			{
+				int w = clashes.Count((PlayerArea.Clash cl) => (cl.T1 == c.TeamId && cl.OneWon) || (cl.T2 == c.TeamId && !cl.OneWon));
+				if (w >= 3)
+				{
+					TryUnlock("derby_king", "Король дерби (3+ побед)", c.TeamId, $"{w} побед в дерби");
+					break;
+				}
+			}
+		}
+
+		// 5. Big Transfer ($500K+)
+		if (!Achievements.ContainsKey("big_transfer"))
+		{
+			List<PlayerArea.Move> moves = PlayerArea.Moves(allClubs, DateTime.MinValue, 60);
+			PlayerArea.Move big = moves.FirstOrDefault((PlayerArea.Move m) => m.Price >= 500000L && mains.Any((PlayerArea.Club c) => c.TeamId == m.To));
+			if (big != null)
+			{
+				TryUnlock("big_transfer", "Громкий трансфер ($500K+)", big.To, $"{big.Nick} за {PageKit.Money(big.Price)}");
+			}
+		}
+
+		_milestonesSeeded = true;
 	}
 
 	private static void TrySettleTournamentBet(BetOffer bet)
@@ -754,7 +889,11 @@ internal static class CoopRivalry
 				ScrimHistory = ScrimHistory.Take(40).ToList(),
 				LastScrimTicks = new Dictionary<string, long>(LastScrimTicks, StringComparer.Ordinal),
 				Pacts = Pacts.ToList(),
-				ProtectedTargets = ProtectedTargets.ToDictionary((KeyValuePair<string, List<string>> kv) => kv.Key, (KeyValuePair<string, List<string>> kv) => new List<string>(kv.Value), StringComparer.Ordinal)
+				ProtectedTargets = ProtectedTargets.ToDictionary((KeyValuePair<string, List<string>> kv) => kv.Key, (KeyValuePair<string, List<string>> kv) => new List<string>(kv.Value), StringComparer.Ordinal),
+				Achievements = new Dictionary<string, AchievementUnlock>(Achievements, StringComparer.Ordinal),
+				NotifiedTitles = new Dictionary<string, int>(_notifiedTitles, StringComparer.Ordinal),
+				NotifiedVrsBand = new Dictionary<string, int>(_notifiedVrsBand, StringComparer.Ordinal),
+				MilestonesSeeded = _milestonesSeeded
 			};
 			File.WriteAllText(Path.Combine(folder, "MP_rivalry.json"), JsonSerializer.Serialize(save));
 		}
@@ -789,7 +928,20 @@ internal static class CoopRivalry
 					ProtectedTargets[kv.Key] = new List<string>(kv.Value ?? new List<string>());
 				}
 			}
-			MpLog.Event("rivalry-loaded", $"bets={Bets.Count} scrims={ScrimHistory.Count} pacts={Pacts.Count}");
+			if (save.Achievements != null)
+			{
+				foreach (KeyValuePair<string, AchievementUnlock> kv in save.Achievements) Achievements[kv.Key] = kv.Value;
+			}
+			if (save.NotifiedTitles != null)
+			{
+				foreach (KeyValuePair<string, int> kv in save.NotifiedTitles) _notifiedTitles[kv.Key] = kv.Value;
+			}
+			if (save.NotifiedVrsBand != null)
+			{
+				foreach (KeyValuePair<string, int> kv in save.NotifiedVrsBand) _notifiedVrsBand[kv.Key] = kv.Value;
+			}
+			_milestonesSeeded = save.MilestonesSeeded;
+			MpLog.Event("rivalry-loaded", $"bets={Bets.Count} scrims={ScrimHistory.Count} pacts={Pacts.Count} ach={Achievements.Count}");
 		}
 		catch (Exception ex)
 		{
