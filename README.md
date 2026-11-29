@@ -1,8 +1,14 @@
-﻿# EM2026 Co-op Fan Patch (Stable)
+﻿# EM2026 Co-op Fan Patch
 
-> **Disclaimer:** This is an **unofficial community fan patch** built on top of **Esports Manager 2026 Co-op (`EM2026.Multiplayer` v0.4.9)** for full stability and compatibility with **iamgri mod 4.1.1** and **IamgriBetter 1.3.0-hotfix**. All credit for the original game, co-op layer, `iamgri mod`, `IamgriBetter`, and `EM2026PerfBoost` belongs to their respective authors.
+> **Disclaimer:** This is an **unofficial community fan patch** built on top of **Esports Manager 2026 Co-op (`EM2026.Multiplayer` v0.4.9)** for full stability and compatibility with **iamgri mod 4.1.1** and **IamgriBetter (1.3.0-hotfix / 2.0.0-Beta)**. All credit for the original game, co-op layer, `iamgri mod`, `IamgriBetter`, and `EM2026PerfBoost` belongs to their respective authors.
 
-## Latest Stable Release: `v0.4.9.7`
+## Latest Unverified Pre-Release: [`v0.4.9.8-better2`](https://github.com/ciell11/EM2026-Coop-FanPatch/releases/tag/v0.4.9.8-better2) *(Needs 2-PC Playtest)*
+- **All-in-One Merge with `IamgriBetter 2.0.0-Beta (2026-11-29 autosave-hotfix)`:** Bundles `IamgriBetter.dll` 2.0.0-Beta, updated databases, 2026–2027 calendars, trophies, and logos together with our Russian Co-op Fan Patch (`EM2026.Multiplayer.dll`).
+- **45 Co-op Desync Guards (`BetterCoopGuard`):** Quietly disables Better 2.0.0's experimental bundled English multiplayer engine via `AssemblyLoad` and guards `TournamentBulletins`, `SaveCheckpoint`, `TournamentLocks`, `SquadTalk`, `AcademyHiring`, `IamgriThirdPlace`, `IamgriGrandSlam`, `CareerOptions`, and `StartupRatings` in co-op (single-player untouched).
+- **5 New Co-op Features:** Co-op Achievements Board (*Доска достижений*), 5v5 Role-by-Role Lineup Comparison (*Пятёрка против Пятёрки*), Friend Milestone Notifications, Live Friend Activity Overlay (*Чем занят друг*), and 14-Day Schedule Comparison (*График на 14 дней*).
+- Live game startup verified with **0 errors**; **not yet playtested in 2-PC multiplayer** — download from the [Pre-Release page](https://github.com/ciell11/EM2026-Coop-FanPatch/releases/tag/v0.4.9.8-better2).
+
+## Latest Stable Release: [`v0.4.9.7`](https://github.com/ciell11/EM2026-Coop-FanPatch/releases/tag/v0.4.9.7) *(Recommended)*
 
 ### What's New in `v0.4.9.7` (Bidding War Hotfix)
 - **Fixed Competing Bids / Outbidding on the Same Player (`CompetingOffers`):**
