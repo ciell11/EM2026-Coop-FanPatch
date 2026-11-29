@@ -149,6 +149,20 @@ internal static class CoopPerfBoost
 		}
 		_baselineHeapBytes = ReadHeapBytes();
 		_nextMemCheck = Time.unscaledTime + 30f;
+		try
+		{
+			System.AppDomain.CurrentDomain.AssemblyLoad += delegate(object _, System.AssemblyLoadEventArgs args)
+			{
+				Assembly asm = args?.LoadedAssembly;
+				if (asm != null && _attachedBetterAsm == null && string.Equals(asm.GetName().Name, "IamgriBetter", System.StringComparison.OrdinalIgnoreCase))
+				{
+					AttachToBetter(_harmony, asm);
+				}
+			};
+		}
+		catch
+		{
+		}
 		PollAndAttachBetter(force: true);
 		MpLog.Info($"CoopPerfBoost active (FPS={MpConfig.PerfTargetFps.Value}, SmoothGC={MpConfig.PerfSmoothGc.Value}, MemGuard={MpConfig.PerfMemoryGuard.Value}, MatchSafety={MpConfig.PerfMatchThreadSafety.Value}, BetterOpt={_attachedBetterAsm != null}).");
 	}
