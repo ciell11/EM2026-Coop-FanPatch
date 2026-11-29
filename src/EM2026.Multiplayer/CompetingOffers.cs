@@ -24,13 +24,21 @@ internal static class CompetingOffers
 		{
 			HarmonyMethod scopeIn = new HarmonyMethod(typeof(CompetingOffers), "ScopeIn") { priority = 800 };
 			HarmonyMethod scopeOut = new HarmonyMethod(typeof(CompetingOffers), "ScopeOut");
-			MethodInfo[] scoped = new MethodInfo[6]
+			MethodInfo[] scoped = new MethodInfo[]
 			{
 				Fullest(typeof(ContractEngine), "CreateContractOffer"),
 				AccessTools.Method(typeof(ContractEngine), "IsContractOfferBlocked"),
 				Fullest(typeof(ContractEngine), "CreateTransferOffer"),
+				AccessTools.Method(typeof(TransferOfferPopup), "Init"),
 				AccessTools.Method(typeof(TransferOfferPopup), "ResolveSendBlock"),
 				AccessTools.Method(typeof(TransferOfferPopup), "CreateOffer"),
+				AccessTools.Method(typeof(ContractOfferPopup), "Init"),
+				AccessTools.Method(typeof(ContractOfferPopup), "CreateOffer"),
+				AccessTools.Method(typeof(PlayerTransferWindow), "Init"),
+				AccessTools.Method(typeof(PlayerTransferWindow), "Renew"),
+				AccessTools.Method(typeof(PlayerTransferWindow), "Buy"),
+				AccessTools.Method(typeof(PopupCreator), "ShowTransferOffer"),
+				AccessTools.Method(typeof(PopupCreator), "ShowContractOffer"),
 				AccessTools.Method(typeof(UserContextMenuBuilder), "BuildItems")
 			};
 			foreach (MethodInfo methodInfo in scoped)
@@ -46,6 +54,8 @@ internal static class CompetingOffers
 			if (hasActive != null) harmony.Patch(hasActive, postfix: afterBusy);
 			MethodInfo isActiveNego = AccessTools.Method(typeof(ContractEngine), "IsActiveNegolations");
 			if (isActiveNego != null) harmony.Patch(isActiveNego, postfix: afterBusy);
+			MethodInfo aiHasActive = AccessTools.Method(typeof(AiMarketRules), "HasActiveNegotiations");
+			if (aiHasActive != null) harmony.Patch(aiHasActive, postfix: afterBusy);
 
 			// Bidding war notification when two managers bid on the same player.
 			MethodInfo createTransfer = Fullest(typeof(ContractEngine), "CreateTransferOffer");
@@ -140,13 +150,22 @@ internal static class CompetingOffers
 
 	private static void AfterBusy(DataUser __0, ref bool __result)
 	{
-		if (!__result || _asking == null || __0 == null)
+		if (!__result || __0 == null || !Session.Active || Session.Humans.Count < 2)
+		{
+			return;
+		}
+		Human asking = _asking;
+		if (asking == null && Context.OnMainThread && !Lockstep.Simulating && !CommandBus.Applying)
+		{
+			asking = Session.Local;
+		}
+		if (asking == null)
 		{
 			return;
 		}
 		try
 		{
-			if (OnlyOtherManagersOffers(__0.Id, _asking))
+			if (OnlyOtherManagersOffers(__0.Id, asking))
 			{
 				__result = false;
 			}
