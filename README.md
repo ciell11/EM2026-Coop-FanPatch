@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="docs/assets/banner.jpg" alt="EM2026 Co-op Fan Patch Banner" width="100%" />
-
 # EM2026 Co-op Fan Patch
 
 **Unofficial Community Stability, Performance & Co-op Expansion Patch for Esports Manager 2026**  
@@ -13,9 +11,9 @@
 [![Mods](https://img.shields.io/badge/Works%20With-iamgri%204.1.1%20%2B%20Better%202.0.0-f59e0b?style=for-the-badge)](#compatibility)
 
 [Download Latest Release](https://github.com/ciell11/EM2026-Coop-FanPatch/releases/latest) •
-[Features](#-key-features) •
-[Installation](#-quick-installation) •
-[Hotkeys](#-in-game-hotkeys) •
+[Features](#key-features) •
+[Installation](#quick-installation) •
+[Hotkeys](#in-game-hotkeys) •
 [Changelog](CHANGELOG.md) •
 [Troubleshooting](docs/INSTALL.md)
 
@@ -23,7 +21,7 @@
 
 ---
 
-## 🎯 What Is This Mod?
+## What Is This Mod?
 
 **EM2026 Co-op Fan Patch** is an **All-in-One community patch** built on top of `EM2026.Multiplayer` that makes **Esports Manager 2026 Co-op** fast, crash-free, and fully compatible with **iamgri mod 4.1.1** + **IamgriBetter 2.0.0-Beta**.
 
@@ -35,14 +33,14 @@ Out of the box, combining co-op with `iamgri` and `IamgriBetter` causes frequent
 
 ---
 
-## ✅ Compatibility
+## Compatibility
 
 | Component | Required / Included | Notes |
 |---|---|---|
 | **Esports Manager 2026** | Required (Steam) | Base game |
 | **EM26 ModKit 2.3.0** | Required | BepInEx 6 IL2CPP loader |
 | **iamgri mod 4.1.1** | Required | Core overhaul mod |
-| **EM2026.Multiplayer.dll (`v0.6.1`)** | **Included in ZIP** | Our patched co-op engine |
+| **EM2026.Multiplayer.dll (`v0.6.1`)** | **Included in ZIP** | Patched co-op engine |
 | **IamgriBetter 2.0.0-Beta (autosave-hotfix)** | **Included in ZIP** | Bundled with databases, 2026–2027 calendars, trophies & logos |
 | **`FIX_FRIEND_SYNC.bat`** | **Included in ZIP** | 1-click fix for `Database.KeepDatabase` mismatch |
 
@@ -50,23 +48,23 @@ Out of the box, combining co-op with `iamgri` and `IamgriBetter` causes frequent
 
 ---
 
-## ✨ Key Features
+## Key Features
 
-### 🎮 Live 3D Co-op Scrims & Rivalry (`Зона игроков → Соперничество`)
+### Live 3D Co-op Scrims & Rivalry (`Зона игроков → Соперничество`)
 - **Live 3D Scrims (BO3 / BO1):** Challenge your friend's club to an interactive 3D training match with **2-human CS2 Map Ban/Pick + Side Veto** (rendered via `iamgri`'s `VetoPage`) and live round-by-round coaching — with **zero VRS or tournament impact** and 100% career-state isolation.
 - **Global Floating Invite Banner:** Incoming 3D Scrim / Quick Scrim invites pop up at the top of the screen with 1-click **`[Принять 3D]` / `[Отклонить]`** from any menu, plus a sender **`Отменить вызов`** button.
 - **Quick BO3 Scrims:** Instant deterministic 3-map simulation with Match MVP, map scores, `+2`/`+1` form boost, and inbox report.
 - **Manager Bets:** Wager `$50K`–`$500K` from transfer budgets on your next Head-to-Head derby or a shared tournament with automatic deterministic payout.
 - **Non-Aggression Pacts & Protected Targets:** Sign 30-day or 90-day transfer pacts and tag up to 2 protected targets so both managers get live warnings if bids cross paths.
 
-### 🏆 Redesigned 5-Tab Co-op Player Area (`Зона игроков`)
-1. **Клубы (Clubs):** Co-op summary strip, active bidding wars, VRS leaderboard, `★ ОБЩИЙ` shared tournaments, **1v1 Club Comparison**, **5v5 Role-by-Role Comparison**, **One-Click Friend Roster & Contracts Inspector**, and transfer feed.
+### Redesigned 5-Tab Co-op Player Area (`Зона игроков`)
+1. **Клубы (Clubs):** Co-op summary strip, active bidding wars, VRS leaderboard, shared tournaments, **1v1 Club Comparison**, **5v5 Role-by-Role Comparison**, **One-Click Friend Roster & Contracts Inspector**, and transfer feed.
 2. **Зал славы (Hall of Fame):** Career records, **Co-op Achievements Board** (first-to-unlock milestones), **Top-10 Co-op Players**, Yearly Champions, and **Full All-Time Derby Archive**.
 3. **Игроки (Players):** Sortable cross-club player database with `iamgri` HLTV ratings, K/D, ADR, KAST, HS%, stars, and contracts.
 4. **Обмен (Trades):** Direct 1-for-1 manager player trades with optional cash adjustment.
 5. **Соперничество (Rivalry):** Live 3D Scrims, Quick Scrims, Manager Bets, Non-Aggression Pacts, and Protected Targets.
 
-### 🛡️ Stability, Saves & Performance
+### Stability, Saves & Performance
 - **Rock-Solid Autosaves + 1st-of-Month Save:** Fixes `SlotController.EnqueueSave` NRE when hosting from the Multiplayer menu, adds a `SaveWriter.Write` fallback, and guarantees an **automatic save + background backup on the 1st day of every in-game month** (plus every 5 days & `F6`).
 - **Zero `0xC0000005` Crashes:** Permanently eliminates the periodic native CoreCLR GC crash while browsing menus/inbox.
 - **55 `BetterCoopGuard` Protections:** Automatically disables `IamgriBetter 2.0.0`'s experimental bundled multiplayer engine and guards all single-player-only hooks in co-op (single-player unaffected).
@@ -75,7 +73,7 @@ Out of the box, combining co-op with `iamgri` and `IamgriBetter` causes frequent
 
 ---
 
-## 🚀 Quick Installation
+## Quick Installation
 
 1. Install **Esports Manager 2026**, **EM26 ModKit 2.3.0**, and **iamgri mod 4.1.1**.
 2. Download **[`EM2026_Coop_FanPatch_RU_0.6.1_Better200.zip`](https://github.com/ciell11/EM2026-Coop-FanPatch/releases/latest)**.
@@ -87,7 +85,7 @@ Out of the box, combining co-op with `iamgri` and `IamgriBetter` causes frequent
 
 ---
 
-## ⌨️ In-Game Hotkeys
+## In-Game Hotkeys
 
 | Key | Action |
 |---|---|
@@ -95,23 +93,22 @@ Out of the box, combining co-op with `iamgri` and `IamgriBetter` causes frequent
 | `F7` | Cancel Ready status (Unready) |
 | `F8` | Switch active manager (Hotseat mode) |
 | `F9` | Toggle Co-op status overlay (shows friend activity & save status) |
-| `F10` | Open Host Panel |
 
 ---
 
-## 📋 Recent Releases
+## Recent Releases
 
 | Version | Status | Highlights |
 |---|---|---|
-| **[`v0.6.1-better2`](https://github.com/ciell11/EM2026-Coop-FanPatch/releases/tag/v0.6.1-better2)** | ✅ **Latest Stable** | Rock-solid autosaves + **1st-of-month auto-save**, fixed `0xC0000005` crash, **live-verified 3D Scrims & floating invite banner**, fixed Pure Rifler & budget slider desyncs, clear `KeepDatabase` mismatch error + `FIX_FRIEND_SYNC.bat` |
-| [`v0.6.0-better2`](https://github.com/ciell11/EM2026-Coop-FanPatch/releases/tag/v0.6.0-better2) | ⚠️ Superseded | Initial Live 3D Scrims pre-release (superseded by `v0.6.1-better2`) |
-| [`v0.5.2-better2`](https://github.com/ciell11/EM2026-Coop-FanPatch/releases/tag/v0.5.2-better2) | ✅ Stable | Playtested 1h+ / 6 months with 0 desyncs, ~3x faster day skips (~3.5s), `IamgriBetter 2.0.0-Beta` All-in-One merge |
-| [`v0.4.9.7`](https://github.com/ciell11/EM2026-Coop-FanPatch/releases/tag/v0.4.9.7) | ✅ Legacy (`Better 1.3.0`) | Bidding wars fix, 5-tab Player Area, Bets, Quick Scrims, Pacts, Hall of Fame |
+| **[`v0.6.1-better2`](https://github.com/ciell11/EM2026-Coop-FanPatch/releases/tag/v0.6.1-better2)** | **Latest Stable** | Rock-solid autosaves + **1st-of-month auto-save**, fixed `0xC0000005` crash, **live-verified 3D Scrims & floating invite banner**, fixed Pure Rifler & budget slider desyncs, clear `KeepDatabase` mismatch error + `FIX_FRIEND_SYNC.bat` |
+| [`v0.6.0-better2`](https://github.com/ciell11/EM2026-Coop-FanPatch/releases/tag/v0.6.0-better2) | Superseded | Initial Live 3D Scrims pre-release (superseded by `v0.6.1-better2`) |
+| [`v0.5.2-better2`](https://github.com/ciell11/EM2026-Coop-FanPatch/releases/tag/v0.5.2-better2) | Stable | Playtested 1h+ / 6 months with 0 desyncs, ~3x faster day skips (~3.5s), `IamgriBetter 2.0.0-Beta` All-in-One merge |
+| [`v0.4.9.7`](https://github.com/ciell11/EM2026-Coop-FanPatch/releases/tag/v0.4.9.7) | Legacy (`Better 1.3.0`) | Bidding wars fix, 5-tab Player Area, Bets, Quick Scrims, Pacts, Hall of Fame |
 
 See **[CHANGELOG.md](CHANGELOG.md)** for the complete version history.
 
 ---
 
-## 📜 Credits & Disclaimer
+## Credits & Disclaimer
 
 This is an **unofficial community fan patch** — not affiliated with Neurona Games or the original mod authors. All credit for **Esports Manager 2026**, the original `EM2026.Multiplayer` layer, **`iamgri mod`**, **`IamgriBetter`**, and **`EM2026PerfBoost`** belongs to their respective creators.
