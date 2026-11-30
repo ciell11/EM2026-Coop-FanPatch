@@ -367,11 +367,11 @@ internal static class CompetingOffers
 			if (bidder == Session.Local)
 			{
 				string rivalNames = string.Join(", ", rivals.Select((Human h) => VrsCore.TeamName(h.TeamId)));
-				MpGame.Notice($"⚔ БОРЬБА ЗА ИГРОКА {nick}! {rivalNames} уже торгуется — подробности в «Зона игроков» -> «Клубы».");
+				MpGame.Notice($"[!] БОРЬБА ЗА ИГРОКА {nick}! {rivalNames} уже торгуется — подробности в «Зона игроков» -> «Клубы».");
 			}
 			else if (rivals.Contains(Session.Local))
 			{
-				MpGame.Notice($"⚔ БОРЬБА ЗА ИГРОКА {nick}! {bidderName} тоже сделал предложение{feeText} — проверьте «Зона игроков».");
+				MpGame.Notice($"[!] БОРЬБА ЗА ИГРОКА {nick}! {bidderName} тоже сделал предложение{feeText} — проверьте «Зона игроков».");
 			}
 			PlayerAreaPage.MarkDirty();
 		}

@@ -269,7 +269,7 @@ internal static class PlayerAreaPage
 		int unlockedAch = CoopRivalry.Achievements.Count;
 		Transform card = PageKit.Card(_content, "Обзор коопа", "быстрый статус всех совместных механик", -1f);
 		GameObject row = PageKit.Row(card, 44f, line: false);
-		PageKit.Cell(row, wars.Count > 0 ? $"⚔ Борьба за игроков: {wars.Count}" : "⚔ Борьба за игроков: нет", -1f, 15f, bold: wars.Count > 0, wars.Count > 0 ? PageKit.Gold : PageKit.Dim);
+		PageKit.Cell(row, wars.Count > 0 ? $"[!] Борьба за игроков: {wars.Count}" : "Борьба за игроков: нет", -1f, 15f, bold: wars.Count > 0, wars.Count > 0 ? PageKit.Gold : PageKit.Dim);
 		PageKit.Cell(row, sharedTours > 0 ? $"★ Общих турниров: {sharedTours}" : "★ Общих турниров: 0", -1f, 15f, bold: sharedTours > 0, sharedTours > 0 ? PageKit.Gold : PageKit.Soft);
 		PageKit.Cell(row, $"Споры / Пакты: {activeBets} / {activePacts}", -1f, 15f, bold: activeBets > 0 || activePacts > 0, PageKit.Soft);
 		PageKit.Cell(row, $"Достижения: {unlockedAch} / 8", 170f, 15f, bold: unlockedAch > 0, unlockedAch > 0 ? PageKit.Good : PageKit.Soft);
@@ -279,7 +279,7 @@ internal static class PlayerAreaPage
 
 	private static void ActiveBiddingWarsCard(List<CompetingOffers.BiddingWar> wars)
 	{
-		Transform card = PageKit.Card(_content, "⚔ Активная борьба за игроков", $"{wars.Count} игрок(а) с конкурирующими ставками менеджеров", -1f);
+		Transform card = PageKit.Card(_content, "[!] Активная борьба за игроков", $"{wars.Count} игрок(а) с конкурирующими ставками менеджеров", -1f);
 		PageKit.Head(card, ("ИГРОК", 170f), ("ТЕКУЩИЙ КЛУБ", 170f), ("СТАВКИ МЕНЕДЖЕРОВ", -1f), ("ЛИДЕР", 160f));
 		foreach (CompetingOffers.BiddingWar w in wars)
 		{

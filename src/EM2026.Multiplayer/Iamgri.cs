@@ -2169,8 +2169,11 @@ internal static class Iamgri
 					if (rec != null)
 					{
 						rec.GetType().GetField("Entry", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(rec, false);
-						rec.GetType().GetField("User", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(rec, true);
-						rec.GetType().GetField("Role", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(rec, 4);
+						MethodInfo nowMethod = rp.GetMethod("Now", BindingFlags.DeclaredOnly | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, null, new System.Type[1] { typeof(DataPlayer) }, null);
+						if (nowMethod != null && nowMethod.Invoke(null, new object[1] { p }) is int curRole)
+						{
+							rec.GetType().GetField("Role", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(rec, curRole);
+						}
 					}
 				}
 				rp.GetField("_dirty", BindingFlags.DeclaredOnly | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(null, true);
