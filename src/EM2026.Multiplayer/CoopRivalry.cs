@@ -87,6 +87,7 @@ internal static class CoopRivalry
 	internal static readonly Dictionary<string, AchievementUnlock> Achievements = new Dictionary<string, AchievementUnlock>(StringComparer.Ordinal);
 	private static readonly Dictionary<string, int> _notifiedTitles = new Dictionary<string, int>(StringComparer.Ordinal);
 	private static readonly Dictionary<string, int> _notifiedVrsBand = new Dictionary<string, int>(StringComparer.Ordinal);
+	private static readonly HashSet<string> _notifiedSharedTours = new HashSet<string>(StringComparer.Ordinal);
 	private static bool _milestonesSeeded;
 
 	private static readonly HashSet<string> _inFlight = new HashSet<string>(StringComparer.Ordinal);
@@ -103,6 +104,7 @@ internal static class CoopRivalry
 		Achievements.Clear();
 		_notifiedTitles.Clear();
 		_notifiedVrsBand.Clear();
+		_notifiedSharedTours.Clear();
 		_milestonesSeeded = false;
 		_inFlight.Clear();
 		_seq = 0;
@@ -638,13 +640,22 @@ internal static class CoopRivalry
 		if (!Session.Active) return;
 		try
 		{
-			long todayTicks = new DateTime(GlobalValues.CurrentDate.Ticks).Date.Ticks;
+			DateTime today = new DateTime(GlobalValues.CurrentDate.Ticks).Date;
+			long todayTicks = today.Ticks;
 			Pacts.RemoveAll((NapPact x) => x.UntilTicks < todayTicks);
 
-			List<PlayerArea.Club> clubs = PlayerArea.Clubs();
-			UpdateAchievementsAndMilestones(clubs, todayTicks);
-
 			List<BetOffer> activeBets = Bets.Where((BetOffer b) => b.Accepted && !b.Settled).ToList();
+			bool scanToday = !_milestonesSeeded || activeBets.Count > 0 || today.DayOfWeek == DayOfWeek.Monday || today.Day == 1;
+			if (!scanToday)
+			{
+				return;
+			}
+
+			List<PlayerArea.Club> clubs = PlayerArea.Clubs();
+			bool wasSeeded = _milestonesSeeded;
+			UpdateAchievementsAndMilestones(clubs, todayTicks);
+			NotifySharedTournaments(clubs, quiet: !wasSeeded);
+
 			if (activeBets.Count == 0) return;
 
 			foreach (BetOffer bet in activeBets)
@@ -676,6 +687,33 @@ internal static class CoopRivalry
 		catch (Exception ex)
 		{
 			MpLog.Error("CoopRivalry.TickDay", ex);
+		}
+	}
+
+	private static void NotifySharedTournaments(List<PlayerArea.Club> clubs, bool quiet)
+	{
+		if (Session.Humans.Count < 2 || clubs == null || clubs.Count < 2)
+		{
+			return;
+		}
+		try
+		{
+			List<PlayerArea.Upcoming> upcoming = PlayerArea.Events(clubs);
+			foreach (PlayerArea.Upcoming ev in upcoming)
+			{
+				if (ev == null || string.IsNullOrEmpty(ev.Id) || ev.Who.Count < 2)
+				{
+					continue;
+				}
+				if (_notifiedSharedTours.Add(ev.Id) && !quiet)
+				{
+					string whoText = string.Join(" и ", ev.Who.Select(((string Team, string Status) w) => VrsCore.TeamName(w.Team)));
+					MpGame.Notice($"★ Общий турнир: {whoText} вместе на {ev.Name}! (см. «Зона игроков» -> «Клубы»)");
+				}
+			}
+		}
+		catch
+		{
 		}
 	}
 

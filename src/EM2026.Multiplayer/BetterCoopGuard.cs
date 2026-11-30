@@ -84,8 +84,39 @@ internal static class BetterCoopGuard
 		PatchMethods(harmony, betterAsm, "IamgriBetter.History.SquadTalk", new[] { "Mail", "Dialog", "Subject", "Delta" }, skipTrue, ref count);
 		PatchMethods(harmony, betterAsm, "IamgriBetter.History.AcademyHiring", new[] { "AddToDestination", "CheckOffer", "CheckArrival" }, skipTrue, ref count);
 		PatchMethod(harmony, betterAsm, "IamgriBetter.History.AcademyHiring", "Begin", skip, ref count);
+		// Prevent local GlobalValues.DataTeam mutations in PlayerStatsDatabase and academy emails:
+		PatchMethod(harmony, betterAsm, "IamgriBetter.History.AcademyRoles", "After", skip, ref count);
+		PatchMethods(harmony, betterAsm, "IamgriBetter.History.AcademyMail", new[] { "TrainingAuthor", "RecoveryAuthor" }, skip, ref count);
 
 		MpLog.Info($"[BetterCoopGuard] Attached {count} co-op desync guards to IamgriBetter {betterAsm.GetName().Version} (single-player unaffected).");
+	}
+
+	internal static void ClearBetterCaches()
+	{
+		if (_guardedAsm == null)
+		{
+			return;
+		}
+		try
+		{
+			Type tcc = _guardedAsm.GetType("IamgriBetter.History.TransferCalculationCache", throwOnError: false);
+			tcc?.GetMethod("Clear", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.Invoke(null, null);
+		}
+		catch
+		{
+		}
+		try
+		{
+			Type mp = _guardedAsm.GetType("IamgriBetter.History.MarketPerformance", throwOnError: false);
+			if (mp != null)
+			{
+				(mp.GetField("scanStars", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null) as System.Collections.IDictionary)?.Clear();
+				(mp.GetField("scanTournaments", BindingFlags.Static | BindingFlags.NonPublic)?.GetValue(null) as System.Collections.IDictionary)?.Clear();
+			}
+		}
+		catch
+		{
+		}
 	}
 
 	private static void PatchMethods(Harmony harmony, Assembly asm, string typeName, string[] methods, HarmonyMethod prefix, ref int count)

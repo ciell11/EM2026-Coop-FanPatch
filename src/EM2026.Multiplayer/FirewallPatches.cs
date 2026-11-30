@@ -6,6 +6,8 @@ namespace EM2026.Multiplayer;
 
 internal static class FirewallPatches
 {
+	internal static int OwnClubOnly;
+
 	private static readonly Stack<(string, string)?> LoanReturns = new Stack<(string, string)?>();
 
 	private static bool SharedLogic => SharedLogicNow;
@@ -127,7 +129,7 @@ internal static class FirewallPatches
 	[HarmonyPatch(typeof(DataTeam), "IsOwnedByUser", new Type[] { typeof(DataTeam) })]
 	private static void AfterIsOwnedByTeam(DataTeam team, ref bool __result)
 	{
-		if (!__result && Session.Active && team != null && SharedLogic && Session.HumanOfMainTeam(team.Id) != null)
+		if (!__result && Session.Active && team != null && SharedLogic && OwnClubOnly == 0 && Session.HumanOfMainTeam(team.Id) != null)
 		{
 			__result = true;
 		}
@@ -137,7 +139,7 @@ internal static class FirewallPatches
 	[HarmonyPatch(typeof(DataTeam), "IsOwnedByUser", new Type[] { typeof(string) })]
 	private static void AfterIsOwnedById(string teamId, ref bool __result)
 	{
-		if (!__result && Session.Active && SharedLogic && Session.HumanOfMainTeam(teamId) != null)
+		if (!__result && Session.Active && SharedLogic && OwnClubOnly == 0 && Session.HumanOfMainTeam(teamId) != null)
 		{
 			__result = true;
 		}

@@ -786,7 +786,11 @@ internal static class Iamgri
 
 	private static MethodInfo _pcDeal;
 
+	private static MethodInfo _pcAiPass;
+
 	private static MethodInfo _pcDrop;
+
+	private static long _lastAiPassSig = long.MinValue;
 
 	private static MethodInfo _pcLoadRecs;
 
@@ -2097,12 +2101,144 @@ internal static class Iamgri
 		MpLog.Event("iamgri", $"{num} AI market passes start from fresh memos");
 	}
 
+	private static long MarketStateSignature()
+	{
+		try
+		{
+			long sig = DataOffers.OfferActivityVersion;
+			sig = sig * 397L + (DataOffers.ContractTransfers?.Count ?? 0);
+			sig = sig * 397L + (DataOffers.Pricelist?.Count ?? 0);
+			sig = sig * 397L + (DataOffers.TransferOffers?.Count ?? 0);
+			sig = sig * 397L + (DataOffers.ContractOffers?.Count ?? 0);
+			sig = sig * 397L + (DataBase<DataPlayers, DataPlayer>.List?.TryCast<Il2CppSystem.Collections.Generic.List<DataPlayer>>()?.Count ?? 0);
+			return sig;
+		}
+		catch
+		{
+			return long.MinValue;
+		}
+	}
+
+	internal static void PrepareForMatch()
+	{
+		if (!Installed || !_hooked)
+		{
+			return;
+		}
+		try
+		{
+			ClearMemos();
+			Set(FrameCacheFields);
+			_lastAiPassSig = long.MinValue;
+		}
+		catch
+		{
+		}
+	}
+
+	internal static void ClearRoleEntry(DataPlayer p)
+	{
+		if (!Installed || !_hooked || p == null)
+		{
+			return;
+		}
+		try
+		{
+			string id = p.Id;
+			if (string.IsNullOrEmpty(id))
+			{
+				return;
+			}
+			System.Type rp = T("RolePrefs");
+			if (rp != null)
+			{
+				FieldInfo entriesField = rp.GetField("_entries", BindingFlags.DeclaredOnly | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+				object entriesObj = entriesField?.GetValue(null);
+				if (entriesObj != null)
+				{
+					MethodInfo remove = entriesObj.GetType().GetMethod("Remove", new System.Type[1] { typeof(string) });
+					lock (entriesObj)
+					{
+						remove?.Invoke(entriesObj, new object[1] { id });
+					}
+				}
+				FieldInfo recsField = rp.GetField("_recs", BindingFlags.DeclaredOnly | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+				if (recsField?.GetValue(null) is IDictionary recs && recs.Contains(id))
+				{
+					object rec = recs[id];
+					if (rec != null)
+					{
+						rec.GetType().GetField("Entry", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(rec, false);
+						rec.GetType().GetField("User", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(rec, true);
+						rec.GetType().GetField("Role", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(rec, 4);
+					}
+				}
+				rp.GetField("_dirty", BindingFlags.DeclaredOnly | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(null, true);
+				FieldInfo memoField = rp.GetField("_memo", BindingFlags.DeclaredOnly | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+				object memoObj = memoField?.GetValue(null);
+				memoObj?.GetType().GetMethod("Remove", new System.Type[1] { typeof(System.IntPtr) })?.Invoke(memoObj, new object[1] { p.Pointer });
+			}
+			System.Type rs = T("RoleStars");
+			rs?.GetMethod("Forget", BindingFlags.DeclaredOnly | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, null, new System.Type[1] { typeof(System.IntPtr) }, null)?.Invoke(null, new object[1] { p.Pointer });
+		}
+		catch
+		{
+		}
+	}
+
+	internal static void MarkSquadTableDirty()
+	{
+		if (!Installed || !_hooked)
+		{
+			return;
+		}
+		try
+		{
+			T("SquadTable")?.GetField("_dirty", BindingFlags.DeclaredOnly | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.SetValue(null, true);
+		}
+		catch
+		{
+		}
+	}
+
+	internal static string ActiveScreenLabel()
+	{
+		if (!Installed || !_hooked)
+		{
+			return null;
+		}
+		try
+		{
+			if (T("PreMatch")?.GetProperty("IsOpen", BindingFlags.DeclaredOnly | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null) is bool preOpen && preOpen)
+			{
+				return "перед матчем";
+			}
+			if (T("PostMatch")?.GetProperty("IsOpen", BindingFlags.DeclaredOnly | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null) is bool postOpen && postOpen)
+			{
+				return "после матча";
+			}
+			if (T("VetoPage")?.GetProperty("IsOpen", BindingFlags.DeclaredOnly | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null) is bool vetoOpen && vetoOpen)
+			{
+				return "на банах карт";
+			}
+		}
+		catch
+		{
+		}
+		return null;
+	}
+
 	private static void BeforeAiPass()
 	{
 		if (Session.Active && (FirewallPatches.SharedLogicNow || Driving) && Context.OnMainThread)
 		{
-			ClearMemos();
-			Set(FrameCacheFields);
+			long sig = MarketStateSignature();
+			if (sig == long.MinValue || sig != _lastAiPassSig)
+			{
+				ClearMemos();
+				Set(FrameCacheFields);
+				_lastAiPassSig = sig;
+			}
 		}
 	}
 
@@ -4819,6 +4955,7 @@ internal static class Iamgri
 		FastCountsOff();
 		Set(FrameCacheFields);
 		ClearMemos();
+		_lastAiPassSig = MarketStateSignature();
 		_guidRng = new System.Random(seed ^ 0x51ED270B);
 		for (int i = 0; i < _randoms.Count; i++)
 		{
@@ -8847,7 +8984,7 @@ internal static class Iamgri
 
 	private static void ForgetPreContracts()
 	{
-		_pcDeal = (_pcDrop = (_pcLoadRecs = (_pcSaveRecs = null)));
+		_pcDeal = (_pcAiPass = (_pcDrop = (_pcLoadRecs = (_pcSaveRecs = null))));
 		_pcRecs = (_pcRecPlayer = (_pcRecBuyer = (_pcRecSeller = null)));
 	}
 
@@ -8880,6 +9017,26 @@ internal static class Iamgri
 				_pcDeal = null;
 			}
 		}
+		_pcAiPass = M("PreContracts.AiPass/0");
+		if (_pcAiPass == null)
+		{
+			missing.Add("PreContracts.AiPass (iamgri's AI pre-contracts see the managers' clubs)");
+		}
+		else
+		{
+			try
+			{
+				harmony.Patch(
+					_pcAiPass,
+					prefix: new HarmonyMethod(typeof(Iamgri), "BeforeAiPreContracts"),
+					finalizer: new HarmonyMethod(typeof(Iamgri), "AfterAiPreContracts"));
+			}
+			catch (System.Exception ex2)
+			{
+				missing.Add("PreContracts.AiPass (" + ex2.GetBaseException().Message + ")");
+				_pcAiPass = null;
+			}
+		}
 		_pcDrop = M("PreContracts.Drop/1");
 		_pcLoadRecs = M("PreContracts.LoadRecs/0");
 		_pcSaveRecs = M("PreContracts.SaveRecs/0");
@@ -8908,21 +9065,66 @@ internal static class Iamgri
 		return true;
 	}
 
+	private static bool ManagersClubOrAcademy(DataTeam team)
+	{
+		if (team == null)
+		{
+			return false;
+		}
+		if (ManagersClub(team.Id))
+		{
+			return true;
+		}
+		try
+		{
+			if (team.IsAcademy)
+			{
+				DataTeam owner = DataTeam.ResolveOwningClub(team);
+				return ManagersClub(owner?.Id);
+			}
+		}
+		catch
+		{
+		}
+		return false;
+	}
+
 	private static bool NoAiPreContractOnManagers(object[] __args, ref bool __result)
 	{
 		if (!Session.Active || __args == null || __args.Length < 3)
 		{
 			return true;
 		}
-		DataTeam dataTeam = __args[1] as DataTeam;
-		DataTeam dataTeam2 = __args[2] as DataTeam;
-		if (!ManagersClub(dataTeam2?.Id) || ManagersClub(dataTeam?.Id))
+		DataTeam buyer = __args[1] as DataTeam;
+		DataTeam seller = __args[2] as DataTeam;
+		bool buyerIsHuman = ManagersClubOrAcademy(buyer);
+		if (!buyerIsHuman && !ManagersClubOrAcademy(seller))
 		{
 			return true;
 		}
-		MpLog.Event("precontract-refused", (__args[0] as DataUser)?.Id + " " + dataTeam2?.Id + " -> " + dataTeam?.Id);
+		MpLog.Event("precontract-refused", (__args[0] as DataUser)?.Id + " " + seller?.Id + " -> " + buyer?.Id + (buyerIsHuman ? " (the buyer is a manager's club)" : ""));
 		__result = false;
 		return false;
+	}
+
+	private static void BeforeAiPreContracts(out bool __state)
+	{
+		__state = false;
+		if (Session.Active && FirewallPatches.SharedLogicNow && Context.OnMainThread && !HumanClubsAside.Active)
+		{
+			HumanClubsAside.Forget();
+			HumanClubsAside.Set(aside: true);
+			__state = HumanClubsAside.Active;
+		}
+	}
+
+	private static System.Exception AfterAiPreContracts(System.Exception __exception, bool __state)
+	{
+		if (__state)
+		{
+			HumanClubsAside.Set(aside: false);
+		}
+		return __exception;
 	}
 
 	internal static void CancelAiPreContractsOnManagers()

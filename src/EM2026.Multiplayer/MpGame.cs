@@ -616,6 +616,7 @@ public class MpGame : MonoBehaviour
 
 	private void EndSessionNow(string reason, bool restartable = false)
 	{
+		DayProgress.Hide();
 		if (_started || _net != null)
 		{
 			try
@@ -1155,23 +1156,17 @@ public class MpGame : MonoBehaviour
 		{
 			if (PlayerAreaPage.IsOpen) return "в Зоне игроков";
 			if (VrsCorePage.IsOpen) return "в рейтинге VRS";
-			if (UnityEngine.Object.FindAnyObjectByType(Il2CppType.Of<TransferOfferPopup>(), FindObjectsInactive.Exclude) != null
-				|| UnityEngine.Object.FindAnyObjectByType(Il2CppType.Of<ContractOfferPopup>(), FindObjectsInactive.Exclude) != null)
-			{
-				return "на переговорах";
-			}
-			if (UnityEngine.Object.FindAnyObjectByType(Il2CppType.Of<PopupStartDebugMatch>(), FindObjectsInactive.Exclude) != null)
-			{
-				return "в матче";
-			}
+			string iamgriScreen = Iamgri.ActiveScreenLabel();
+			if (!string.IsNullOrEmpty(iamgriScreen)) return iamgriScreen;
 			MainWindows mw = MainWindows.Instance;
-			if (mw != null)
+			if (mw != null && mw._currentWindow != null)
 			{
-				string w = mw._currentWindow?.name ?? "";
-				string wl = w.ToLowerInvariant();
+				string wl = (mw._currentWindow.name ?? "").ToLowerInvariant();
+				if (wl.Contains("home") || wl.Contains("main")) return "на главной";
 				if (wl.Contains("email") || wl.Contains("inbox") || wl.Contains("mail") || wl.Contains("talk") || wl.Contains("chat")) return "в почте";
 				if (wl.Contains("transfer") || wl.Contains("scout") || wl.Contains("market") || wl.Contains("search")) return "на рынке";
-				if (wl.Contains("squad") || wl.Contains("team") || wl.Contains("roster") || wl.Contains("train") || wl.Contains("tactic")) return "в составе";
+				if (wl.Contains("train")) return "на тренировках";
+				if (wl.Contains("squad") || wl.Contains("team") || wl.Contains("roster") || wl.Contains("tactic") || wl.Contains("club")) return "в составе";
 				if (wl.Contains("tour") || wl.Contains("calendar") || wl.Contains("event") || wl.Contains("match")) return "в турнирах";
 				if (wl.Contains("financ") || wl.Contains("sponsor") || wl.Contains("shop") || wl.Contains("budget")) return "в финансах";
 				if (wl.Contains("player")) return "в профиле игрока";
@@ -1297,6 +1292,8 @@ public class MpGame : MonoBehaviour
 	{
 		if (_net != null && _net.IsHost)
 		{
+			DayProgress.Hide();
+			try { WindowHost.Hide(); } catch { }
 			MpLog.Event("resync", "host");
 			_net.Resync();
 			_reloadSlot = SlotController.CurrentSlot;
@@ -1304,7 +1301,7 @@ public class MpGame : MonoBehaviour
 			{
 				_resumeHumans = _net.Humans.ToList();
 			}
-			Say("Reloading everyone from the last saved day...");
+			Say("Перезагрузка всех игроков с последнего сохранённого дня...");
 			_leaveAt = Time.unscaledTime + 2f;
 		}
 	}
@@ -1328,8 +1325,10 @@ public class MpGame : MonoBehaviour
 
 	public void OnResync()
 	{
+		DayProgress.Hide();
+		try { WindowHost.Hide(); } catch { }
 		MpLog.Event("resync", "from the host");
-		Say("The host is reloading everyone from its last saved day. Getting it...");
+		Say("Хост перезагружает всех с последнего сохранённого дня...");
 		_reloadSlot = null;
 		_fetchDone = false;
 		_leaveAt = Time.unscaledTime + 0.5f;
@@ -1531,8 +1530,16 @@ public class MpGame : MonoBehaviour
 			ReadWatch.SortTalks();
 			ReadWatch.UseShared();
 			Stopwatch stopwatch = Stopwatch.StartNew();
-			DayRunner.SimulateDay();
-			CoopRivalry.TickDay();
+			DayProgress.Show();
+			try
+			{
+				DayRunner.SimulateDay();
+				CoopRivalry.TickDay();
+			}
+			finally
+			{
+				DayProgress.Hide();
+			}
 			long elapsedMilliseconds = stopwatch.ElapsedMilliseconds;
 			_lastStops = DayStop.CheckAll();
 			long elapsedMilliseconds2 = stopwatch.ElapsedMilliseconds;

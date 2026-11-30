@@ -502,6 +502,14 @@ public static class CommandBus
 		try
 		{
 			value.Invoke(obj, array);
+			if (c.Method != null && c.Method.StartsWith("RolePrefs.UserEntry", System.StringComparison.Ordinal))
+			{
+				if (array.Length >= 2 && array[0] is DataPlayer dp && array[1] is bool isEntry && !isEntry)
+				{
+					Iamgri.ClearRoleEntry(dp);
+				}
+				Iamgri.MarkSquadTableDirty();
+			}
 		}
 		catch (TargetInvocationException ex)
 		{

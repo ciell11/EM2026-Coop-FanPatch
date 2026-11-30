@@ -119,6 +119,7 @@ internal static class CoopPerfBoost
 				MpLog.Error("CoopPerfBoost.MatchThreadSafety", ex);
 			}
 		}
+		ApplyDeterministicCoopAiPace(harmony);
 		if (MpConfig.PerfFpsUnlock.Value)
 		{
 			try
@@ -896,6 +897,149 @@ internal static class CoopPerfBoost
 			{
 				Thread.SpinWait(64);
 			}
+		}
+	}
+
+	// Deterministic co-op AI market pacing: cuts NextDayEngineSync() from ~9-10s to ~2s while remaining
+	// 100% identical across host & client (uses ONLY GlobalValues.CurrentDate + deterministic TeamId ordering).
+	private static void ApplyDeterministicCoopAiPace(Harmony harmony)
+	{
+		int hooked = 0;
+		try
+		{
+			MethodInfo aiTransfers = AccessTools.Method(typeof(AiAcquisitionPasses), "AITransfers");
+			if (aiTransfers != null)
+			{
+				harmony.Patch(aiTransfers, new HarmonyMethod(typeof(CoopPerfBoost), "AllowCoopAiTransfers") { priority = 700 });
+				hooked++;
+			}
+			MethodInfo aiOpt = AccessTools.Method(typeof(AiAcquisitionPasses), "AIOptimisationPass");
+			if (aiOpt != null)
+			{
+				harmony.Patch(aiOpt, new HarmonyMethod(typeof(CoopPerfBoost), "AllowCoopAiOptimisation") { priority = 700 });
+				hooked++;
+			}
+			MethodInfo aiListed = AccessTools.Method(typeof(AiListingPasses), "AIListedPlayerInterestPass");
+			if (aiListed != null)
+			{
+				harmony.Patch(aiListed, new HarmonyMethod(typeof(CoopPerfBoost), "AllowCoopListedInterest") { priority = 700 });
+				hooked++;
+			}
+			HarmonyMethod rotPost = new HarmonyMethod(typeof(CoopPerfBoost), "RotateCoopOtherClubs") { priority = 200 };
+			foreach (string bName in new[] { "BuildAITransfersBuckets", "BuildAIOptimisationBuckets" })
+			{
+				MethodInfo bm = AccessTools.Method(typeof(AiAcquisitionPasses), bName);
+				if (bm != null)
+				{
+					harmony.Patch(bm, null, rotPost);
+					hooked++;
+				}
+			}
+			if (hooked > 0)
+			{
+				MpLog.Info($"[CoopPerfBoost] Deterministic co-op AI market cadence attached ({hooked} hooks).");
+			}
+		}
+		catch (System.Exception ex)
+		{
+			MpLog.Warn("[CoopPerfBoost] Co-op AI cadence hook skipped: " + ex.GetBaseException().Message);
+		}
+	}
+
+	private static bool AllowCoopAiTransfers()
+	{
+		if (!Session.Active || !Lockstep.Simulating || GlobalValues.IsDefaultDB)
+		{
+			return true;
+		}
+		System.DayOfWeek dow = new System.DateTime(GlobalValues.CurrentDate.Ticks).DayOfWeek;
+		return dow == System.DayOfWeek.Tuesday || dow == System.DayOfWeek.Friday;
+	}
+
+	private static bool AllowCoopAiOptimisation()
+	{
+		if (!Session.Active || !Lockstep.Simulating || GlobalValues.IsDefaultDB)
+		{
+			return true;
+		}
+		System.DayOfWeek dow = new System.DateTime(GlobalValues.CurrentDate.Ticks).DayOfWeek;
+		return dow == System.DayOfWeek.Wednesday || dow == System.DayOfWeek.Sunday;
+	}
+
+	private static bool AllowCoopListedInterest()
+	{
+		if (!Session.Active || !Lockstep.Simulating || GlobalValues.IsDefaultDB)
+		{
+			return true;
+		}
+		System.DayOfWeek dow = new System.DateTime(GlobalValues.CurrentDate.Ticks).DayOfWeek;
+		return dow == System.DayOfWeek.Monday || dow == System.DayOfWeek.Thursday || dow == System.DayOfWeek.Saturday;
+	}
+
+	private static void RotateCoopOtherClubs()
+	{
+		if (!Session.Active || !Lockstep.Simulating || GlobalValues.IsDefaultDB)
+		{
+			return;
+		}
+		const int dailyBudget = 24;
+		try
+		{
+			Il2CppSystem.Collections.Generic.List<DataTeam> others = AiAcquisitionPasses._scratchOtherTeams;
+			if (others == null || others.Count <= dailyBudget)
+			{
+				return;
+			}
+			System.Collections.Generic.HashSet<string> protectedIds = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+			foreach (Human h in Session.Humans)
+			{
+				if (!string.IsNullOrEmpty(h.TeamId)) protectedIds.Add(h.TeamId);
+				if (!string.IsNullOrEmpty(h.AcademyId)) protectedIds.Add(h.AcademyId);
+			}
+			Il2CppSystem.Collections.Generic.List<DataTeam> priority = AiAcquisitionPasses._scratchPriorityTeams;
+			if (priority != null)
+			{
+				for (int i = 0; i < priority.Count; i++)
+				{
+					string pid = priority[i]?.Id;
+					if (!string.IsNullOrEmpty(pid)) protectedIds.Add(pid);
+				}
+			}
+			System.Collections.Generic.List<(string Id, int Index)> candidates = new System.Collections.Generic.List<(string, int)>(others.Count);
+			for (int i = 0; i < others.Count; i++)
+			{
+				DataTeam t = others[i];
+				string id = t?.Id;
+				if (!string.IsNullOrEmpty(id) && !protectedIds.Contains(id))
+				{
+					candidates.Add((id, i));
+				}
+			}
+			if (candidates.Count <= dailyBudget)
+			{
+				return;
+			}
+			// Sort deterministically by TeamId (identical on host & client regardless of memory addresses!)
+			candidates.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
+			long day = GlobalValues.CurrentDate.Ticks / 864000000000L;
+			int start = (int)((day * dailyBudget) % candidates.Count);
+			System.Collections.Generic.HashSet<int> keepIdx = new System.Collections.Generic.HashSet<int>();
+			for (int k = 0; k < dailyBudget; k++)
+			{
+				keepIdx.Add(candidates[(start + k) % candidates.Count].Index);
+			}
+			for (int i = others.Count - 1; i >= 0; i--)
+			{
+				DataTeam t = others[i];
+				string id = t?.Id;
+				if (!string.IsNullOrEmpty(id) && !protectedIds.Contains(id) && !keepIdx.Contains(i))
+				{
+					others.RemoveAt(i);
+				}
+			}
+		}
+		catch
+		{
 		}
 	}
 }

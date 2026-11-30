@@ -242,8 +242,15 @@ internal static class PlayerAreaPage
 		Dictionary<string, PlayerArea.TransferBalance> balances = PlayerArea.TransferBalances(clubs);
 		List<PlayerArea.Upcoming> upcoming = PlayerArea.Events(clubs);
 		List<PlayerArea.Move> moves = PlayerArea.Moves(clubs, today.AddDays(-365.0), 40);
+		List<CompetingOffers.BiddingWar> wars = CompetingOffers.ActiveWars();
 
+		Section("Сводка коопа", delegate { CoopSummaryStrip(wars, upcoming); });
+		if (wars.Count > 0)
+		{
+			Section("Активная борьба за игроков", delegate { ActiveBiddingWarsCard(wars); });
+		}
 		Section("Таблица лидеров", delegate { Leaderboard(clubs); });
+		Section("Общие и ближайшие турниры", delegate { Events(clubs, upcoming); });
 
 		if (mains.Count >= 2)
 		{
@@ -251,8 +258,43 @@ internal static class PlayerAreaPage
 			Section("Пятёрка против Пятёрки (по ролям)", delegate { FiveVsFiveRoles(clubs, mains); });
 		}
 
-		Section("Ближайшие турниры", delegate { Events(clubs, upcoming); });
 		Section("Трансферы", delegate { Moves(clubs, moves.Take(30).ToList()); });
+	}
+
+	private static void CoopSummaryStrip(List<CompetingOffers.BiddingWar> wars, List<PlayerArea.Upcoming> upcoming)
+	{
+		int sharedTours = upcoming.Count((PlayerArea.Upcoming e) => e.Who.Count >= 2);
+		int activeBets = CoopRivalry.Bets.Count((CoopRivalry.BetOffer b) => b.Accepted && !b.Settled);
+		int activePacts = CoopRivalry.Pacts.Count;
+		int unlockedAch = CoopRivalry.Achievements.Count;
+		Transform card = PageKit.Card(_content, "Обзор коопа", "быстрый статус всех совместных механик", -1f);
+		GameObject row = PageKit.Row(card, 44f, line: false);
+		PageKit.Cell(row, wars.Count > 0 ? $"⚔ Борьба за игроков: {wars.Count}" : "⚔ Борьба за игроков: нет", -1f, 15f, bold: wars.Count > 0, wars.Count > 0 ? PageKit.Gold : PageKit.Dim);
+		PageKit.Cell(row, sharedTours > 0 ? $"★ Общих турниров: {sharedTours}" : "★ Общих турниров: 0", -1f, 15f, bold: sharedTours > 0, sharedTours > 0 ? PageKit.Gold : PageKit.Soft);
+		PageKit.Cell(row, $"Споры / Пакты: {activeBets} / {activePacts}", -1f, 15f, bold: activeBets > 0 || activePacts > 0, PageKit.Soft);
+		PageKit.Cell(row, $"Достижения: {unlockedAch} / 8", 170f, 15f, bold: unlockedAch > 0, unlockedAch > 0 ? PageKit.Good : PageKit.Soft);
+		PageKit.Btn(row, "Зал славы →", 128f, delegate { Pick(1); }, accent: false);
+		PageKit.Btn(row, "Соперничество →", 154f, delegate { Pick(4); }, accent: false);
+	}
+
+	private static void ActiveBiddingWarsCard(List<CompetingOffers.BiddingWar> wars)
+	{
+		Transform card = PageKit.Card(_content, "⚔ Активная борьба за игроков", $"{wars.Count} игрок(а) с конкурирующими ставками менеджеров", -1f);
+		PageKit.Head(card, ("ИГРОК", 170f), ("ТЕКУЩИЙ КЛУБ", 170f), ("СТАВКИ МЕНЕДЖЕРОВ", -1f), ("ЛИДЕР", 160f));
+		foreach (CompetingOffers.BiddingWar w in wars)
+		{
+			GameObject row = PageKit.Row(card, 42f);
+			PageKit.Cell(row, w.Nick ?? "?", 170f, 15f, bold: true, PageKit.Gold);
+			PageKit.Cell(row, w.CurrentClub ?? "—", 170f, 14f, bold: false, PageKit.Soft);
+			string bidsText = string.Join("   vs   ", w.Bids.Select(((string TeamId, int Fee, int Salary, bool IsLoan) b) =>
+			{
+				string amt = b.Fee > 0 ? PageKit.Money(b.Fee) : (b.Salary > 0 ? (PageKit.Money(b.Salary) + "/м") : "контракт");
+				return $"{VrsCore.TeamName(b.TeamId)}: {amt}" + (b.IsLoan ? " (аренда)" : "");
+			}));
+			PageKit.Cell(row, bidsText, -1f, 14f, bold: false, PageKit.Text);
+			string leader = w.Bids.Count > 0 ? ("★ " + VrsCore.TeamName(w.Bids[0].TeamId)) : "—";
+			PageKit.Cell(row, leader, 160f, 14f, bold: true, PageKit.Good);
+		}
 	}
 
 	// ==================== TAB 1: HALL OF FAME, TOP-10 PLAYERS, YEARLY CHAMPIONS, FULL DERBY ARCHIVE ====================
@@ -723,6 +765,12 @@ internal static class PlayerAreaPage
 			Transform emptyCard = PageKit.Card(_content, "Обмен игроками", "прямые обмены 1-на-1 между менеджерами", -1f);
 			PageKit.Note(emptyCard, "В этой сессии пока только один менеджер. Когда подключится друг, здесь можно будет предлагать прямые обмены игроками (+ доплата).", PageKit.Soft);
 			return;
+		}
+
+		List<CompetingOffers.BiddingWar> wars = CompetingOffers.ActiveWars();
+		if (wars.Count > 0)
+		{
+			ActiveBiddingWarsCard(wars);
 		}
 
 		List<ManagerTrades.TradeOffer> incoming = ManagerTrades.Pending.Where((ManagerTrades.TradeOffer t) => t.ToTeamId == local.TeamId).ToList();

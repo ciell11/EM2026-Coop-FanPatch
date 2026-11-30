@@ -41,6 +41,26 @@ internal static class ManagerDeals
 		Patch(AccessTools.Method(typeof(ContractEngine), "CollapseSellerSideTransfer"), "BeforeCollapse", prefix: true, 700);
 		Patch(AccessTools.Method(typeof(ContractEngine), "TryCancelStaleSellerTransfer"), "BeforeCancelStale", prefix: true, 700);
 		Patch(AccessTools.Method(typeof(ContractEngine), "TickDueTransfers"), "AfterTickDueTransfers", prefix: false, 300);
+		foreach (string mbName in new[] { "Book", "MayBook" })
+		{
+			MethodInfo mbMethod = AccessTools.Method(typeof(MarketBook), mbName);
+			if (mbMethod != null)
+			{
+				try
+				{
+					harmony.Patch(
+						mbMethod,
+						prefix: new HarmonyMethod(typeof(ManagerDeals).GetMethod("BeforeOwnClubOnly", BindingFlags.Static | BindingFlags.NonPublic)) { priority = 800 },
+						finalizer: new HarmonyMethod(typeof(ManagerDeals).GetMethod("AfterOwnClubOnly", BindingFlags.Static | BindingFlags.NonPublic)));
+					count++;
+				}
+				catch (System.Exception ex)
+				{
+					MpLog.Error("Manager deals on MarketBook." + mbName, ex);
+				}
+			}
+		}
+		Patch(AccessTools.Method(typeof(PlayerPersonalDemandsEvaluator), "AiCanMeetDemand"), "AfterCanMeet", prefix: false);
 		try
 		{
 			MethodInfo processSeller = AccessTools.Method(typeof(ContractEngine), "ProcessDueSellerSideTransfer");
@@ -220,6 +240,39 @@ internal static class ManagerDeals
 		if (__result && Session.Active && __0 != null && BetweenManagers(__0))
 		{
 			__result = false;
+		}
+	}
+
+	private static void BeforeOwnClubOnly(ContractOffer __0, out bool __state)
+	{
+		__state = Session.Active && __0 != null && BetweenManagers(__0);
+		if (__state)
+		{
+			FirewallPatches.OwnClubOnly++;
+		}
+	}
+
+	private static System.Exception AfterOwnClubOnly(System.Exception __exception, bool __state)
+	{
+		if (__state)
+		{
+			FirewallPatches.OwnClubOnly--;
+		}
+		return __exception;
+	}
+
+	private static void AfterCanMeet(PlayerDemand __0, int __1, ContractOffer __2, ref bool __result)
+	{
+		if (!__result && Session.Active && __2 != null && BetweenManagers(__2))
+		{
+			__result = true;
+			bool bumped = (int)__0 == 1 && __1 > __2.Salary;
+			if (bumped)
+			{
+				__2.Salary = __1;
+			}
+			var (buyer, seller) = Sides(__2);
+			MpLog.Event("manager-offer-demand-met", $"{Nick(__2.User)} {buyer?.TeamId}->{seller?.TeamId}: {__0} {__1}, wage now {__2.Salary}");
 		}
 	}
 

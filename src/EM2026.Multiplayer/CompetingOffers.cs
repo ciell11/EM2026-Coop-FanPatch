@@ -10,6 +10,96 @@ namespace EM2026.Multiplayer;
 
 internal static class CompetingOffers
 {
+	internal sealed class BiddingWar
+	{
+		public string PlayerId;
+		public string Nick;
+		public string CurrentClub;
+		public bool IsFreeAgent;
+		public System.Collections.Generic.List<(string TeamId, int Fee, int Salary, bool IsLoan)> Bids = new System.Collections.Generic.List<(string, int, int, bool)>();
+	}
+
+	internal static System.Collections.Generic.List<BiddingWar> ActiveWars()
+	{
+		System.Collections.Generic.List<BiddingWar> result = new System.Collections.Generic.List<BiddingWar>();
+		if (!Session.Active || Session.Humans.Count < 2)
+		{
+			return result;
+		}
+		try
+		{
+			System.Collections.Generic.Dictionary<string, BiddingWar> byPlayer = new System.Collections.Generic.Dictionary<string, BiddingWar>(StringComparer.Ordinal);
+			Il2CppSystem.Collections.Generic.List<ContractOffer>[] lists = new Il2CppSystem.Collections.Generic.List<ContractOffer>[2]
+			{
+				DataOffers.TransferOffers,
+				DataOffers.ContractOffers
+			};
+			for (int li = 0; li < lists.Length; li++)
+			{
+				Il2CppSystem.Collections.Generic.List<ContractOffer> list = lists[li];
+				for (int i = 0; list != null && i < list.Count; i++)
+				{
+					ContractOffer o = list[i];
+					if (o == null || !o.IsActiveNegolations || string.IsNullOrEmpty(o.UserId))
+					{
+						continue;
+					}
+					Human buyer = Session.OwnerOfTeam(o.TeamInput);
+					if (buyer == null)
+					{
+						continue;
+					}
+					// Skip manager-to-manager direct bids (those are player trades/sales, not bidding wars)
+					if (!string.IsNullOrEmpty(o.TeamOutput) && Session.OwnerOfTeam(o.TeamOutput) != null)
+					{
+						continue;
+					}
+					if (!byPlayer.TryGetValue(o.UserId, out BiddingWar war))
+					{
+						DataPlayer p = DataBase<DataPlayers, DataPlayer>.Get(o.UserId);
+						string curTeam = p?.TeamId ?? o.TeamOutput ?? "";
+						war = new BiddingWar
+						{
+							PlayerId = o.UserId,
+							Nick = p?.Nick ?? o.User?.Nick ?? o.UserId,
+							CurrentClub = string.IsNullOrEmpty(curTeam) ? "Свободный агент" : VrsCore.TeamName(curTeam),
+							IsFreeAgent = string.IsNullOrEmpty(curTeam)
+						};
+						byPlayer[o.UserId] = war;
+					}
+					int idx = war.Bids.FindIndex((b) => b.TeamId == buyer.TeamId);
+					int fee = o.TransferPrice;
+					int sal = o.Salary;
+					bool loan = o.TypeContract == TypeContract.LOAN;
+					if (idx < 0)
+					{
+						war.Bids.Add((buyer.TeamId, fee, sal, loan));
+					}
+					else if (fee > war.Bids[idx].Fee || sal > war.Bids[idx].Salary)
+					{
+						war.Bids[idx] = (buyer.TeamId, Math.Max(fee, war.Bids[idx].Fee), Math.Max(sal, war.Bids[idx].Salary), loan);
+					}
+				}
+			}
+			foreach (BiddingWar w in byPlayer.Values)
+			{
+				if (w.Bids.Count >= 2)
+				{
+					w.Bids.Sort((a, b) =>
+					{
+						int c = b.Fee.CompareTo(a.Fee);
+						return (c != 0) ? c : b.Salary.CompareTo(a.Salary);
+					});
+					result.Add(w);
+				}
+			}
+		}
+		catch
+		{
+		}
+		return result;
+	}
+
 	[ThreadStatic]
 	private static int _depth;
 
@@ -277,12 +367,13 @@ internal static class CompetingOffers
 			if (bidder == Session.Local)
 			{
 				string rivalNames = string.Join(", ", rivals.Select((Human h) => VrsCore.TeamName(h.TeamId)));
-				MpGame.Notice($"Война ставок по {nick}! {rivalNames} уже ведёт переговоры по этому игроку — победит лучшее предложение.");
+				MpGame.Notice($"⚔ БОРЬБА ЗА ИГРОКА {nick}! {rivalNames} уже торгуется — подробности в «Зона игроков» -> «Клубы».");
 			}
 			else if (rivals.Contains(Session.Local))
 			{
-				MpGame.Notice($"Война ставок по {nick}! {bidderName} тоже отправил предложение{feeText}.");
+				MpGame.Notice($"⚔ БОРЬБА ЗА ИГРОКА {nick}! {bidderName} тоже сделал предложение{feeText} — проверьте «Зона игроков».");
 			}
+			PlayerAreaPage.MarkDirty();
 		}
 		catch (Exception ex)
 		{
