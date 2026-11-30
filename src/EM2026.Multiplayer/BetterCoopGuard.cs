@@ -61,7 +61,9 @@ internal static class BetterCoopGuard
 
 		// 3. Asymmetric GlobalValues.TeamId gameplay hooks in IamgriBetter 1.3.0 & 2.0.0:
 		PatchMethod(harmony, betterAsm, "IamgriBetter.History.ProfileEnhancements", "TransferPolicy", skip, ref count);
-		PatchMethod(harmony, betterAsm, "IamgriBetter.History.ProfileEnhancements", "MatchCheckpoint", skip, ref count);
+		// CRITICAL: MatchCheckpoint is a bool-returning prefix on EMSkinCore.Autosave.SavePre (which is a prefix on SlotController.AutoSave).
+		// Must use skipTrue so SavePre runs and returns true when MpSave.SaveNow() calls SlotController.AutoSave()!
+		PatchMethod(harmony, betterAsm, "IamgriBetter.History.ProfileEnhancements", "MatchCheckpoint", skipTrue, ref count);
 		PatchMethods(harmony, betterAsm, "IamgriBetter.History.SingaporeInvites", new[] { "Processed", "Filled" }, skip, ref count);
 		PatchMethod(harmony, betterAsm, "IamgriBetter.History.TalentReports", "Tick", skip, ref count);
 		PatchMethod(harmony, betterAsm, "IamgriBetter.History.AcademyStaff", "TrainingDay", skip, ref count);
@@ -70,10 +72,15 @@ internal static class BetterCoopGuard
 		PatchMethod(harmony, betterAsm, "IamgriBetter.History.CareerOptions", "Tick", skip, ref count);
 		PatchMethod(harmony, betterAsm, "IamgriBetter.History.CareerOptions", "Candidate", allowManagerDeal, ref count);
 
-		// 4. IamgriBetter 2.0.0-Beta new gameplay hooks that read GlobalValues.TeamId / mutate emails, talks, transfers or saves outside lockstep:
+		// 4. IamgriBetter 2.0.0-Beta new gameplay hooks that read GlobalValues.TeamId / mutate emails, talks, rosters, transfers or saves outside lockstep:
 		PatchMethods(harmony, betterAsm, "IamgriBetter.History.TournamentBulletins", new[] { "Invitations", "FinalEmail" }, skip, ref count);
 		PatchMethod(harmony, betterAsm, "IamgriBetter.History.SaveCheckpoint", "RunOnMainThread", skipTrue, ref count);
 		PatchMethods(harmony, betterAsm, "IamgriBetter.History.TournamentLocks", new[] { "Negotiate", "Settle", "DeferDueTransfer", "EditSquad", "EditCard" }, skipTrue, ref count);
+		// CRITICAL: TournamentRoster snapshots MainSquad at invite time and overwrites _MainSquad_k__BackingField before every match,
+		// causing 4-player technical forfeits (1:0, 0 maps) whenever a player is sold/replaced after accepting a tournament invite!
+		PatchMethods(harmony, betterAsm, "IamgriBetter.History.TournamentRoster", new[] { "MailAdded", "Preparing", "PreparingCurrent", "Prepared", "PreferStandIn" }, skip, ref count);
+		PatchMethod(harmony, betterAsm, "IamgriBetter.History.TournamentRoster", "AllowAutoFill", skipTrue, ref count);
+		PatchMethod(harmony, betterAsm, "IamgriBetter.History.QualifierResults", "Qualified", skipTrue, ref count);
 		PatchMethods(harmony, betterAsm, "IamgriBetter.History.SquadTalk", new[] { "Mail", "Dialog", "Subject", "Delta" }, skipTrue, ref count);
 		PatchMethods(harmony, betterAsm, "IamgriBetter.History.AcademyHiring", new[] { "AddToDestination", "CheckOffer", "CheckArrival" }, skipTrue, ref count);
 		PatchMethod(harmony, betterAsm, "IamgriBetter.History.AcademyHiring", "Begin", skip, ref count);
