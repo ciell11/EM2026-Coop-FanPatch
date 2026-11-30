@@ -10,7 +10,7 @@ using HarmonyLib;
 
 namespace EM2026.Multiplayer;
 
-[BepInPlugin("local.em2026.multiplayer", "EM2026 Multiplayer (Fan Patch RU)", "0.5.2")]
+[BepInPlugin("local.em2026.multiplayer", "EM2026 Multiplayer (Fan Patch RU)", "0.6.0")]
 public class MpPlugin : BasePlugin
 {
 	public const string Id = "local.em2026.multiplayer";
@@ -97,6 +97,7 @@ public class MpPlugin : BasePlugin
 		HostEdits.Apply(harmony);
 		ScreenGuard.Apply(harmony);
 		SceneGuard.Apply(harmony);
+		CoopScrim3D.Apply(harmony);
 		SaveAndClose.Apply(harmony);
 		WindowHost.Patch(harmony);
 		Iamgri.Harmony = harmony;

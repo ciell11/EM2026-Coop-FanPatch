@@ -33,6 +33,8 @@ internal static class CoopRivalry
 		public string FromTeamId { get; set; }
 		public string ToTeamId { get; set; }
 		public long CreatedTicks { get; set; }
+		public bool Is3D { get; set; }
+		public int MapsCount { get; set; } = 3;
 	}
 
 	internal sealed class ScrimRecord
@@ -460,6 +462,191 @@ internal static class CoopRivalry
 		MpLog.Event("scrim-done", $"{o.Id}: {o.FromTeamId} {winsA}:{winsB} {o.ToTeamId} ({mapsText}) MVP={mvpNick}");
 		if (Session.Local == hA || Session.Local == hB)
 			MpGame.Notice($"Спарринг: {nameA} {winsA}:{winsB} {nameB} ({mapsText}) • MVP: {mvpNick}!");
+		PlayerAreaPage.MarkDirty();
+	}
+
+	public static bool ProposeScrim3D(string toTeamId, int mapsCount)
+	{
+		if (!Session.Active || Session.Local == null || string.IsNullOrEmpty(toTeamId)) return false;
+		if (CoopScrim3D.Active)
+		{
+			MpGame.Notice("3D-прак уже идёт!");
+			return false;
+		}
+		int bo = (mapsCount == 1) ? 1 : 3;
+		DataTeam myTeam = Session.Local.Team;
+		DataTeam otherTeam = DataBase<DataTeams, DataTeam>.Get(toTeamId);
+		if ((myTeam?.GetMainSquadPlayers()?.Count ?? 0) < 5 || (otherTeam?.GetMainSquadPlayers()?.Count ?? 0) < 5)
+		{
+			MpGame.Notice("Для 3D-прака у обеих команд должно быть минимум 5 игроков в основе.");
+			return false;
+		}
+		string id = $"scr3d_{Session.Local.Slot}_{MpLog.Day}_{++_seq}";
+		string data = string.Join("|",
+			id,
+			Session.Local.TeamId,
+			toTeamId,
+			GlobalValues.CurrentDate.Ticks.ToString(CultureInfo.InvariantCulture),
+			bo.ToString(CultureInfo.InvariantCulture));
+		return CommandBus.IssueOrdered("scrim3d-propose", data, "Снимите готовность (F7), чтобы вызвать друга на 3D-прак.");
+	}
+
+	public static bool AcceptScrim3D(string scrimId)
+	{
+		if (string.IsNullOrEmpty(scrimId) || _inFlight.Contains("scr:" + scrimId) || CoopScrim3D.Active) return false;
+		if (!CommandBus.IssueOrdered("scrim3d-accept", scrimId, "Снимите готовность (F7), чтобы принять 3D-прак.")) return false;
+		if (CommandBus.HostOrders != null && CommandBus.HostOrders())
+		{
+			_inFlight.Add("scr:" + scrimId);
+			PlayerAreaPage.MarkDirty();
+		}
+		return true;
+	}
+
+	public static bool DeclineScrim3D(string scrimId)
+	{
+		if (string.IsNullOrEmpty(scrimId) || _inFlight.Contains("scr:" + scrimId)) return false;
+		if (!CommandBus.IssueOrdered("scrim3d-decline", scrimId, "Снимите готовность (F7), чтобы отклонить приглашение.")) return false;
+		if (CommandBus.HostOrders != null && CommandBus.HostOrders())
+		{
+			_inFlight.Add("scr:" + scrimId);
+			PlayerAreaPage.MarkDirty();
+		}
+		return true;
+	}
+
+	internal static void ApplyScrim3DPropose(Command c, Human issuer)
+	{
+		string[] p = (c.Data ?? "").Split('|');
+		if (p.Length < 4) return;
+		if (!long.TryParse(p[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out long ticks)) ticks = GlobalValues.CurrentDate.Ticks;
+		int bo = 3;
+		if (p.Length >= 5 && int.TryParse(p[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsedBo) && parsedBo == 1) bo = 1;
+
+		ScrimOffer o = new ScrimOffer
+		{
+			Id = p[0],
+			FromTeamId = p[1],
+			ToTeamId = p[2],
+			CreatedTicks = ticks,
+			Is3D = true,
+			MapsCount = bo
+		};
+		ScrimOffers.RemoveAll((ScrimOffer x) => x.Id == o.Id);
+		ScrimOffers.Add(o);
+		MpLog.Event("scrim3d-propose", $"{o.Id}: {o.FromTeamId} vs {o.ToTeamId} BO{bo}");
+
+		Human fromH = Session.OwnerOfTeam(o.FromTeamId);
+		Human toH = Session.OwnerOfTeam(o.ToTeamId);
+		if (toH != null && fromH?.Team != null)
+		{
+			SendMailSafe(toH, fromH.Team,
+				$"Вызов на 3D-прак (BO{bo}) от {VrsCore.TeamName(o.FromTeamId)}",
+				$"Клуб {VrsCore.TeamName(o.FromTeamId)} вызывает ваш состав на живой 3D-прак (BO{bo}) с ручным бан/пиком карт!\n\n" +
+				"• Интерактивный бан/пик карт и выбор сторон между вами и другом\n" +
+				"• Полная 3D-симуляция матча с выбором тактик и закупок на каждый раунд\n" +
+				"• Без влияния на рейтинг VRS и турниры\n\n" +
+				"Примите вызов в «Зона игроков → Клубы» или «Соперничество».");
+		}
+		if (Session.Local != null)
+		{
+			if (Session.Local.TeamId == o.FromTeamId)
+				MpGame.Notice($"Вызов на 3D-прак (BO{bo}) отправлен клубу {VrsCore.TeamName(o.ToTeamId)}!");
+			else if (Session.Local.TeamId == o.ToTeamId)
+				MpGame.Notice($"{VrsCore.TeamName(o.FromTeamId)} вызывает вас на 3D-прак (BO{bo})! Откройте «Зона игроков» и нажмите «Принять 3D-прак»!");
+		}
+		PlayerAreaPage.MarkDirty();
+	}
+
+	internal static void ApplyScrim3DAccept(Command c, Human issuer)
+	{
+		string id = c.Data ?? "";
+		_inFlight.Remove("scr:" + id);
+		ScrimOffer o = ScrimOffers.FirstOrDefault((ScrimOffer x) => x.Id == id);
+		if (o == null) return;
+		ScrimOffers.Remove(o);
+
+		Human hA = Session.OwnerOfTeam(o.FromTeamId);
+		Human hB = Session.OwnerOfTeam(o.ToTeamId);
+		if (hA?.Team == null || hB?.Team == null) return;
+
+		uint uSeed = HashSeed(GlobalValues.WorldSeed, GlobalValues.CurrentDate.Ticks, o.Id, o.FromTeamId, o.ToTeamId);
+		int seed = (int)(uSeed & 0x7FFFFFFFu);
+		if (seed == 0) seed = 1337;
+
+		MpLog.Event("scrim3d-accept", $"{o.Id}: {o.FromTeamId} vs {o.ToTeamId} BO{o.MapsCount} seed={seed}");
+		CoopScrim3D.Begin(o.Id, o.FromTeamId, o.ToTeamId, o.MapsCount, seed);
+		PlayerAreaPage.MarkDirty();
+	}
+
+	internal static void ApplyScrim3DFinish(Command c, Human issuer)
+	{
+		string[] p = (c.Data ?? "").Split('|');
+		if (p.Length < 7) return;
+		string id = p[0];
+		string teamA = p[1];
+		string teamB = p[2];
+		int.TryParse(p[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out int winsA);
+		int.TryParse(p[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out int winsB);
+		string mapsText = p[5];
+		string mvpNick = p[6];
+		if (winsA + winsB <= 0) return;
+
+		Human hA = Session.OwnerOfTeam(teamA);
+		Human hB = Session.OwnerOfTeam(teamB);
+		if (hA?.Team == null || hB?.Team == null) return;
+
+		bool teamAWon = winsA >= winsB;
+		Human winner = teamAWon ? hA : hB;
+		Human loser = teamAWon ? hB : hA;
+
+		// Apply +2/+1 form bonus only if off 14-day bonus cooldown (3D scrims themselves can be played anytime!)
+		bool bonusGiven = false;
+		string pk = PairKey(teamA, teamB);
+		long todayTicks = GlobalValues.CurrentDate.Ticks;
+		if (!LastScrimTicks.TryGetValue(pk, out long lastTicks) || (new DateTime(todayTicks).Date - new DateTime(lastTicks).Date).Days >= 14)
+		{
+			bonusGiven = true;
+			LastScrimTicks[pk] = todayTicks;
+			foreach (DataPlayer pl in SortedMainFive(winner.Team))
+			{
+				try { if (pl.Form < 100) pl.Form = Math.Min(100, pl.Form + 2); } catch { }
+			}
+			foreach (DataPlayer pl in SortedMainFive(loser.Team))
+			{
+				try { if (pl.Form < 100) pl.Form = Math.Min(100, pl.Form + 1); } catch { }
+			}
+		}
+
+		ScrimRecord rec = new ScrimRecord
+		{
+			DateTicks = todayTicks,
+			TeamA = teamA,
+			TeamB = teamB,
+			ScoreA = winsA,
+			ScoreB = winsB,
+			Maps = "[3D] " + mapsText,
+			WinnerTeamId = winner.TeamId,
+			MvpNick = mvpNick
+		};
+		ScrimHistory.Insert(0, rec);
+		if (ScrimHistory.Count > 40) ScrimHistory.RemoveRange(40, ScrimHistory.Count - 40);
+
+		string nameA = VrsCore.TeamName(teamA);
+		string nameB = VrsCore.TeamName(teamB);
+		string report = $"3D-прак завершён: {nameA} {winsA}:{winsB} {nameB}\n" +
+			$"• Карты: {mapsText}\n" +
+			$"• MVP матча: {mvpNick}\n" +
+			(bonusGiven
+				? $"• Бонус формы: +2 ({VrsCore.TeamName(winner.TeamId)}), +1 ({VrsCore.TeamName(loser.TeamId)})"
+				: "• Тренировочная сессия (бонус формы на перезарядке 14 дн.)");
+
+		SendMailSafe(hA, hB.Team, $"Итоги 3D-прака: {nameA} {winsA}:{winsB} {nameB}", report);
+		SendMailSafe(hB, hA.Team, $"Итоги 3D-прака: {nameA} {winsA}:{winsB} {nameB}", report);
+
+		MpLog.Event("scrim3d-finish", $"{id}: {teamA} {winsA}:{winsB} {teamB} ({mapsText}) MVP={mvpNick} bonus={bonusGiven}");
+		if (Session.Local == hA || Session.Local == hB)
+			MpGame.Notice($"Итоги 3D-прака: {nameA} {winsA}:{winsB} {nameB} ({mapsText}) • MVP: {mvpNick}!");
 		PlayerAreaPage.MarkDirty();
 	}
 

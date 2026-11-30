@@ -458,6 +458,18 @@ public static class CommandBus
 					case "scrim-decline":
 						CoopRivalry.ApplyScrimDecline(c, human);
 						break;
+					case "scrim3d-propose":
+						CoopRivalry.ApplyScrim3DPropose(c, human);
+						break;
+					case "scrim3d-accept":
+						CoopRivalry.ApplyScrim3DAccept(c, human);
+						break;
+					case "scrim3d-decline":
+						CoopRivalry.ApplyScrimDecline(c, human);
+						break;
+					case "scrim3d-finish":
+						CoopRivalry.ApplyScrim3DFinish(c, human);
+						break;
 					case "pact-set":
 						CoopRivalry.ApplyPactSet(c, human);
 						break;

@@ -165,6 +165,29 @@ public sealed class NetSession
 		return _activity[slot];
 	}
 
+	public void SendScrim3D(string payload)
+	{
+		if (!Started || LocalSlot < 0 || string.IsNullOrEmpty(payload))
+		{
+			return;
+		}
+		string msg = new Msg
+		{
+			T = "scrim3d",
+			Slot = LocalSlot,
+			Text = payload
+		}.ToJson();
+		if (IsHost)
+		{
+			_net.Broadcast(msg);
+			_game.OnScrim3D(LocalSlot, payload);
+		}
+		else
+		{
+			_net.Send(0, msg);
+		}
+	}
+
 	public void SendActivity(string text)
 	{
 		if (!Started || LocalSlot < 0)
@@ -417,6 +440,7 @@ public sealed class NetSession
 			|| op.StartsWith("trade-", StringComparison.Ordinal)
 			|| op.StartsWith("bet-", StringComparison.Ordinal)
 			|| op.StartsWith("scrim-", StringComparison.Ordinal)
+			|| op.StartsWith("scrim3d-", StringComparison.Ordinal)
 			|| op.StartsWith("pact-", StringComparison.Ordinal);
 	}
 
@@ -679,6 +703,17 @@ public sealed class NetSession
 				_loop[LocalSlot] = false;
 				_unreadyPending = false;
 				_game.OnNewMatch();
+			}
+			else if (t == "scrim3d")
+			{
+				int slotIdx = m.Slot ?? (-1);
+				if (IsHost && _slotOfPeer.TryGetValue(peer, out int mappedSlot))
+				{
+					slotIdx = mappedSlot;
+					m.Slot = mappedSlot;
+					_net.Broadcast(m.ToJson());
+				}
+				_game.OnScrim3D(slotIdx, m.Text ?? "");
 			}
 			else if (t == "activity")
 			{

@@ -245,6 +245,13 @@ internal static class PlayerAreaPage
 		List<CompetingOffers.BiddingWar> wars = CompetingOffers.ActiveWars();
 
 		Section("Сводка коопа", delegate { CoopSummaryStrip(wars, upcoming); });
+		List<CoopRivalry.ScrimOffer> incomingScrims = Session.Local == null
+			? new List<CoopRivalry.ScrimOffer>()
+			: CoopRivalry.ScrimOffers.Where((CoopRivalry.ScrimOffer x) => x.ToTeamId == Session.Local.TeamId).ToList();
+		if (incomingScrims.Count > 0)
+		{
+			Section("Входящие вызовы на прак", delegate { IncomingScrimBannerCard(incomingScrims); });
+		}
 		if (wars.Count > 0)
 		{
 			Section("Активная борьба за игроков", delegate { ActiveBiddingWarsCard(wars); });
@@ -275,6 +282,33 @@ internal static class PlayerAreaPage
 		PageKit.Cell(row, $"Достижения: {unlockedAch} / 8", 170f, 15f, bold: unlockedAch > 0, unlockedAch > 0 ? PageKit.Good : PageKit.Soft);
 		PageKit.Btn(row, "Зал славы →", 128f, delegate { Pick(1); }, accent: false);
 		PageKit.Btn(row, "Соперничество →", 154f, delegate { Pick(4); }, accent: false);
+	}
+
+	private static void IncomingScrimBannerCard(List<CoopRivalry.ScrimOffer> offers)
+	{
+		Transform card = PageKit.Card(_content, "[!] Входящий вызов на прак", "примите вызов, чтобы начать бан/пик карт и 3D-симуляцию вдвоём", -1f);
+		foreach (CoopRivalry.ScrimOffer s in offers)
+		{
+			string sid = s.Id;
+			bool is3d = s.Is3D;
+			int bo = (s.MapsCount == 1) ? 1 : 3;
+			bool busy = CoopRivalry.IsInFlight("scr:" + sid);
+			GameObject r = PageKit.Row(card, 48f);
+			string msg = is3d
+				? $"{VrsCore.TeamName(s.FromTeamId)} вызывает вас на живой 3D-прак (BO{bo}, бан/пик + 3D)!"
+				: $"{VrsCore.TeamName(s.FromTeamId)} вызывает ваш состав на быстрый спарринг BO3!";
+			PageKit.Cell(r, msg, -1f, 15f, bold: true, PageKit.Gold);
+			PageKit.Btn(r, busy ? "Загрузка..." : (is3d ? $"Принять 3D (BO{bo})" : "Принять BO3"), 176f, busy ? null : (Action)delegate
+			{
+				if (is3d) CoopRivalry.AcceptScrim3D(sid);
+				else CoopRivalry.AcceptScrim(sid);
+			}, accent: !busy);
+			PageKit.Btn(r, "Отклонить", 116f, busy ? null : (Action)delegate
+			{
+				if (is3d) CoopRivalry.DeclineScrim3D(sid);
+				else CoopRivalry.DeclineScrim(sid);
+			});
+		}
 	}
 
 	private static void ActiveBiddingWarsCard(List<CompetingOffers.BiddingWar> wars)
@@ -999,31 +1033,54 @@ internal static class PlayerAreaPage
 			}
 		}
 
-		// --- SECTION 2: SCRIMS BO3 (#3) ---
+		// --- SECTION 2: LIVE 3D SCRIMS (INTERACTIVE VETO + 3D MATCH) & QUICK SCRIM ---
 		int cd = CoopRivalry.ScrimCooldownLeftDays(local.TeamId, target.TeamId);
-		Transform scrimCard = PageKit.Card(_content, "Тренировочный матч (спарринг BO3)", "раз в 30 дней • без влияния на VRS • +2 формы победителю, +1 проигравшему", -1f);
+		Transform scrimCard = PageKit.Card(_content, "Живой 3D-прак с другом (Бан/Пик + 3D-симуляция)", "ручной бан/пик карт и выбор сторон вдвоём • полная 3D-симуляция • без влияния на VRS и турниры", -1f);
 
 		foreach (CoopRivalry.ScrimOffer s in CoopRivalry.ScrimOffers.Where((CoopRivalry.ScrimOffer x) => x.ToTeamId == local.TeamId).ToList())
 		{
 			string sid = s.Id;
+			bool is3d = s.Is3D;
+			int bo = (s.MapsCount == 1) ? 1 : 3;
 			bool busy = CoopRivalry.IsInFlight("scr:" + sid);
-			GameObject r = PageKit.Row(scrimCard, 46f);
-			PageKit.Cell(r, $"{VrsCore.TeamName(s.FromTeamId)} вызывает ваш состав на спарринг BO3!", -1f, 15f, bold: true, PageKit.Gold);
-			PageKit.Btn(r, busy ? "Симуляция..." : "Принять BO3", 140f, busy ? null : (Action)delegate { CoopRivalry.AcceptScrim(sid); }, accent: !busy);
-			PageKit.Btn(r, "Отклонить", 116f, busy ? null : (Action)delegate { CoopRivalry.DeclineScrim(sid); });
+			GameObject r = PageKit.Row(scrimCard, 48f);
+			string label = is3d
+				? $"{VrsCore.TeamName(s.FromTeamId)} вызывает вас на живой 3D-прак (BO{bo}, бан/пик + 3D)!"
+				: $"{VrsCore.TeamName(s.FromTeamId)} вызывает вас на быстрый спарринг BO3!";
+			PageKit.Cell(r, label, -1f, 15f, bold: true, PageKit.Gold);
+			PageKit.Btn(r, busy ? "Загрузка..." : (is3d ? $"Принять 3D (BO{bo})" : "Принять BO3"), 172f, busy ? null : (Action)delegate
+			{
+				if (is3d) CoopRivalry.AcceptScrim3D(sid);
+				else CoopRivalry.AcceptScrim(sid);
+			}, accent: !busy);
+			PageKit.Btn(r, "Отклонить", 116f, busy ? null : (Action)delegate
+			{
+				if (is3d) CoopRivalry.DeclineScrim3D(sid);
+				else CoopRivalry.DeclineScrim(sid);
+			});
 		}
 
-		GameObject scrimAct = PageKit.Row(scrimCard, 48f, line: false);
+		GameObject scrimAct = PageKit.Row(scrimCard, 50f, line: false);
 		bool pendingScrim = CoopRivalry.ScrimOffers.Any((CoopRivalry.ScrimOffer x) => x.FromTeamId == local.TeamId && x.ToTeamId == target.TeamId);
 		string scrimStatus = pendingScrim
-			? $"Приглашение на спарринг уже отправлено клубу {targetName} (ждём ответа)."
-			: (cd > 0 ? $"Спарринг с {targetName} на перезарядке — доступно через {cd} дн." : $"Готово к спаррингу BO3 против {targetName}!");
-		PageKit.Cell(scrimAct, scrimStatus, -1f, 15f, bold: cd == 0 && !pendingScrim, cd == 0 ? PageKit.Text : PageKit.Soft);
-		PageKit.Btn(scrimAct, "Вызвать на спарринг (BO3)", 240f, (cd > 0 || pendingScrim) ? null : (Action)delegate
+			? $"Вызов на прак уже отправлен клубу {targetName} (ждём ответа друга)."
+			: $"Вызовите {targetName} на 3D-прак: вы оба сами баните/пикаете карты и играете в 3D!";
+		PageKit.Cell(scrimAct, scrimStatus, -1f, 14.5f, bold: !pendingScrim, !pendingScrim ? PageKit.Text : PageKit.Soft);
+		PageKit.Btn(scrimAct, "3D-прак BO3", 142f, pendingScrim ? null : (Action)delegate
+		{
+			CoopRivalry.ProposeScrim3D(target.TeamId, 3);
+			Redraw();
+		}, accent: !pendingScrim);
+		PageKit.Btn(scrimAct, "3D-прак BO1", 142f, pendingScrim ? null : (Action)delegate
+		{
+			CoopRivalry.ProposeScrim3D(target.TeamId, 1);
+			Redraw();
+		}, accent: false);
+		PageKit.Btn(scrimAct, cd > 0 ? $"Быстрый ({cd}д)" : "Быстрый BO3", 146f, (cd > 0 || pendingScrim) ? null : (Action)delegate
 		{
 			CoopRivalry.ProposeScrim(target.TeamId);
 			Redraw();
-		}, accent: cd == 0 && !pendingScrim);
+		}, accent: false);
 
 		if (CoopRivalry.ScrimHistory.Count > 0)
 		{

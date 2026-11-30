@@ -149,6 +149,11 @@ public class MpGame : MonoBehaviour
 		{
 			MpSave.FollowHost(plan);
 		}
+
+		public void OnScrim3D(int slot, string payload)
+		{
+			CoopScrim3D.OnNetworkPacket(slot, payload);
+		}
 	}
 
 	private static class Hooks
@@ -617,6 +622,7 @@ public class MpGame : MonoBehaviour
 	private void EndSessionNow(string reason, bool restartable = false)
 	{
 		DayProgress.Hide();
+		CoopScrim3D.ResetSession();
 		if (_started || _net != null)
 		{
 			try
@@ -724,6 +730,11 @@ public class MpGame : MonoBehaviour
 				WaitingRoom.Step(_net, _started, GettingReady());
 			}
 			_net?.Pump();
+			CoopScrim3D.Tick();
+			if (CoopScrim3D.Active)
+			{
+				return;
+			}
 			StartWhenDue();
 			if (CommandBus.OrderedCameBack)
 			{
@@ -1220,6 +1231,9 @@ public class MpGame : MonoBehaviour
 	{
 		StartSession(humans.ToList(), localSlot);
 		Hooks.Wire(_net, Say);
+		CoopScrim3D.SendNet = delegate(string payload) { _net?.SendScrim3D(payload); };
+		CoopScrim3D.IsHostFunc = () => _net == null || _net.IsHost;
+		CoopScrim3D.LocalSlotFunc = () => (_net != null) ? _net.LocalSlot : (Session.Local?.Slot ?? 0);
 	}
 
 	public void Apply(Command c)
@@ -1293,6 +1307,7 @@ public class MpGame : MonoBehaviour
 		if (_net != null && _net.IsHost)
 		{
 			DayProgress.Hide();
+			CoopScrim3D.ResetSession();
 			try { WindowHost.Hide(); } catch { }
 			MpLog.Event("resync", "host");
 			_net.Resync();
@@ -1737,9 +1752,14 @@ public class MpGame : MonoBehaviour
 		}
 	}
 
+	private void OnGUI()
+	{
+		CoopScrim3D.DrawOverlay();
+	}
+
 	private System.Collections.Generic.List<string> StatusLines()
 	{
-		if (!_showOverlay || _mode == "off")
+		if (!_showOverlay || _mode == "off" || CoopScrim3D.Active)
 		{
 			return null;
 		}
