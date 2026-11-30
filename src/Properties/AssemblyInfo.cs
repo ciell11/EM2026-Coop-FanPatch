@@ -7,8 +7,8 @@ using System.Security.Permissions;
 
 [assembly: AssemblyCompany("EM2026.Multiplayer")]
 [assembly: AssemblyConfiguration("Release")]
-[assembly: AssemblyFileVersion("0.5.1.0")]
-[assembly: AssemblyInformationalVersion("0.5.1-better2-hotfix")]
+[assembly: AssemblyFileVersion("0.5.2.0")]
+[assembly: AssemblyInformationalVersion("0.5.2-better2-hotfix")]
 [assembly: AssemblyProduct("EM2026.Multiplayer")]
 [assembly: AssemblyTitle("EM2026.Multiplayer")]
-[assembly: AssemblyVersion("0.5.1.0")]
+[assembly: AssemblyVersion("0.5.2.0")]

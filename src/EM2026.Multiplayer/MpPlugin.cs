@@ -10,7 +10,7 @@ using HarmonyLib;
 
 namespace EM2026.Multiplayer;
 
-[BepInPlugin("local.em2026.multiplayer", "EM2026 Multiplayer (Fan Patch RU)", "0.5.1")]
+[BepInPlugin("local.em2026.multiplayer", "EM2026 Multiplayer (Fan Patch RU)", "0.5.2")]
 public class MpPlugin : BasePlugin
 {
 	public const string Id = "local.em2026.multiplayer";

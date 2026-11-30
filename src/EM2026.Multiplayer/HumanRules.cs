@@ -117,8 +117,8 @@ internal static class HumanRules
 		return true;
 	}
 
-	// Fix pure Rifler (SecondaryRole = None / 0): guarantees _SecondaryRole_k__BackingField clears cleanly,
-	// removes any stuck Entry flag in iamgri RolePrefs, and refreshes SquadTable immediately.
+	// Fix pure Rifler (SecondaryRole = None / 0): guarantees _SecondaryRole_k__BackingField clears cleanly
+	// and refreshes SquadTable immediately without touching iamgri RolePrefs Entry (which also uses SecondaryRole.None).
 	private static void AfterSetSecondaryRole(DataPlayer __instance, PlayerSecondaryRole __0)
 	{
 		if (__instance == null)
@@ -127,20 +127,16 @@ internal static class HumanRules
 		}
 		try
 		{
-			if (__0 == PlayerSecondaryRole.None)
+			if (__0 == PlayerSecondaryRole.None && __instance.SecondaryRole != PlayerSecondaryRole.None)
 			{
-				if (__instance.SecondaryRole != PlayerSecondaryRole.None)
+				__instance._SecondaryRole_k__BackingField = PlayerSecondaryRole.None;
+				try
 				{
-					__instance._SecondaryRole_k__BackingField = PlayerSecondaryRole.None;
-					try
-					{
-						__instance.OnSecondaryRoleChanged?.Invoke(PlayerSecondaryRole.None);
-					}
-					catch
-					{
-					}
+					__instance.OnSecondaryRoleChanged?.Invoke(PlayerSecondaryRole.None);
 				}
-				Iamgri.ClearRoleEntry(__instance);
+				catch
+				{
+				}
 			}
 			Iamgri.MarkSquadTableDirty();
 		}
