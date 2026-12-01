@@ -7,7 +7,7 @@
    - Install **EM26 ModKit 2.3.0** (BepInEx 6 IL2CPP).
    - Install **iamgri mod 4.1.1**.
 2. **Download the Fan Patch:**
-   - Download `EM2026_Coop_FanPatch_RU_0.6.1_Better200.zip` from the [Latest Release](https://github.com/ciell11/EM2026-Coop-FanPatch/releases/latest).
+   - Download `EM2026_Coop_FanPatch_RU_0.6.2_Better200.zip` from the [Latest Release](https://github.com/ciell11/EM2026-Coop-FanPatch/releases/latest).
 3. **Extract into the Game Folder:**
    - Extract the ZIP directly into `...\steamapps\common\Esports Manager 2026\` and choose **Replace Files**.
 4. **Verify No Duplicate DLLs:**
