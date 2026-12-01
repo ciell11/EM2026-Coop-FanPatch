@@ -1,4 +1,4 @@
-﻿<div align="center">
+﻿﻿<div align="center">
 
 # EM2026 Co-op Fan Patch
 
@@ -15,7 +15,8 @@
 [Installation](#quick-installation) •
 [Hotkeys](#in-game-hotkeys) •
 [Changelog](CHANGELOG.md) •
-[Troubleshooting](docs/INSTALL.md)
+[Troubleshooting](docs/INSTALL.md) •
+[Legal Notice](DISCLAIMER.md)
 
 </div>
 
@@ -113,6 +114,10 @@ See **[CHANGELOG.md](CHANGELOG.md)** for the complete version history.
 
 ---
 
-## Credits & Disclaimer
+## Legal Notice, Disclaimer & Liability
 
-This is an **unofficial community fan patch** — not affiliated with Neurona Games or the original mod authors. All credit for **Esports Manager 2026**, the original `EM2026.Multiplayer` layer, **`iamgri mod`**, **`IamgriBetter`**, and **`EM2026PerfBoost`** belongs to their respective creators.
+- **Unofficial & Non-Commercial:** This is an independent, non-commercial community fan patch and is **not affiliated with, endorsed by, or supported by Neurona Games** or the original mod authors.
+- **No Game Files / No Piracy:** This repository does **not** include any original *Esports Manager 2026* game files, assets, or DRM bypasses. **Every player must own a legitimate Steam copy of *Esports Manager 2026***.
+- **Use at Your Own Risk:** Provided **"AS IS"** without warranty of any kind under the [MIT License](LICENSE). The maintainers assume no liability for crashes, save issues, or third-party mod conflicts.
+- **Rights Holder / Takedown Requests:** All rights to *Esports Manager 2026*, `EM2026.Multiplayer`, `iamgri mod`, `IamgriBetter`, and `EM2026PerfBoost` belong to their respective owners. If you are a rights holder and want any content removed or modified, please open an issue and it will be addressed promptly. See **[DISCLAIMER.md](DISCLAIMER.md)** for the full legal notice and takedown policy.
+
