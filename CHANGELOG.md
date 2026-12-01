@@ -4,7 +4,19 @@ All notable changes to **EM2026 Co-op Fan Patch** are documented in this file.
 
 ---
 
-## [`v0.6.1-better2`](https://github.com/ciell11/EM2026-Coop-FanPatch/releases/tag/v0.6.1-better2) — 2026-11-30 *(Latest Stable — Live-Verified)*
+## [`v0.6.2-better2`](https://github.com/ciell11/EM2026-Coop-FanPatch/releases/tag/v0.6.2-better2) — 2026-12-01 *(Latest Stable — Live-Verified)*
+
+### Fixed
+- **Critical 1st-of-Month Post-Major Crash (`coreclr.dll 0xC0000005`) & Save Failure (`MessagePack` / `StickerShareFormatter`) (`StickerFix.cs` + `MpSave.cs`):**
+  - Diagnosed a vanilla Unity IL2CPP generic-sharing bug in `StickerMoney` (`PlayersOfMajor` / `CastOf` / `Split`): `List<StickerPlayer>` (`ValueType`) entries were shifted by `0x10` bytes, writing a raw `Il2CppClass*` pointer into `StickerShare.PlayerId`, `null` into `Nick`, and a truncated pointer into `PrRating`.
+  - On the 1st of the month after a Major (e.g., July 1st after IEM Amsterdam Major), serializing the Major sticker payout (`SlotController.BuildSaveJob` / `MessagePack`) or reading it in UI/mods (`MailStickers` / `IL2CPP.Il2CppStringToManaged`) either triggered a hard native `0xC0000005` crash in `coreclr.dll` or threw `ArgumentOutOfRangeException (charCount < 0)` inside `UTF8Encoding.GetMaxByteCount`, permanently breaking all subsequent autosaves.
+  - Added deterministic **`StickerFix`** hooks on `StickerMoney.Split`, `StickerMoney.Build`, `StickerMoney.SplitOfMonth`, `SlotController.BuildSaveJob`, and `SlotController.LoadSlot`: bypasses the broken `StickerPlayer` struct completely, rebuilds the team sticker (60%) + 5 PR-weighted player autograph stickers (40%) directly from clean `DataTeam` / `DataMatch` / `DataPlayer` objects, and sanitizes any corrupted `StickerShare` pointers before save or on load.
+  - Live-verified on a real co-op save crossing `2026-06-28 -> 2026-07-02`: Exit Code 0, 0 errors, all 6 Major stickers cleanly generated (`Team` + 5 real player autographs), both `SlotData.mpack` and `MP_*.msgpack` updated cleanly, and 1st-of-month background backup written.
+  - 100% deterministic and lockstep-safe across Host and Client (zero RNG, identical ordering).
+
+---
+
+## [`v0.6.1-better2`](https://github.com/ciell11/EM2026-Coop-FanPatch/releases/tag/v0.6.1-better2) — 2026-11-30 *(Stable)*
 
 ### Fixed
 - **Autosaves (`CareerFiles` + `MpSave`):** Fixed `NullReferenceException` in `SlotController.EnqueueSave` when hosting directly from the Multiplayer menu (`SlotController.ListUnpackedSlot(slot)` now runs on load, `EnsureSlotMetaLoaded()` validates `_slotMetas` before every save, and a direct `SaveWriter.Write` fallback protects against edge cases).
